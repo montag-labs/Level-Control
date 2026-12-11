@@ -175,6 +175,8 @@ Alle Endpunkte laufen auf Port 80.
 
 | Methode | Endpoint | Beschreibung |
 |---|---|---|
+| `GET` | `/api/sensor-diag` | Rohdaten der letzten 5 Lasermessungen (Distanz, Status, Signal, Fremdlicht) samt ROI, Distanzmodus und Messdauer |
+| `GET` | `/sensorlog.csv` | Laser-Diagnoseaufzeichnung (alle 5 min, UTC); ältere Daten in `/sensorlog-alt.csv`. Spalte `Wasser`: Zyklen mit erreichter Wasserebene. Spalten `Heap_frei`, `Heap_min`, `Heap_Block` (Speicher in Byte, zur Fehlersuche). Spalte `Ersatz`: Messzyklen ohne gültige Einzelmessung, deren Wert aus schwachen Messungen (Status 2, ±25 mm zum letzten gültigen Wert) stammt. Nach einem Absturz steht in der Zeile `Neustart` zusätzlich die Absturzstelle (Register, Meldung, Code-Adressen vom Stack; auflösbar mit `addr2line` und der `firmware.elf` desselben Builds). Ein Web-UI-Upload löscht beide |
 | `GET` | `/api/config` | Sensor-Konfiguration lesen (`behaelterhoehe`, `offset`) |
 | `POST` | `/api/config` | Sensor-Konfiguration speichern |
 | `GET` | `/api/wifi` | WiFi-Konfiguration lesen (nur Admin; Passwort wird nicht zurückgegeben) |
@@ -189,7 +191,7 @@ Alle Endpunkte laufen auf Port 80.
 | `POST` | `/api/push/smtp-check` | SMTP-Diagnose als Auftrag starten (202) |
 | `GET` | `/api/push/job` | Stand/Ergebnis des laufenden E-Mail-Auftrags (nur Admin) |
 | `GET` | `/api/update/status` | OTA-Status und aktive Versionsdaten lesen |
-| `GET` | `/api/update/manifest` | OTA-Manifest aus GitHub Releases lesen |
+| `GET` | `/api/update/manifest` | OTA-Manifest aus GitHub Releases lesen (5 min zwischengespeichert; im Hintergrund fragt das Gerät nur alle 6 h, nach einem Fehlschlag nach 15 min) |
 | `POST` | `/api/update/repo` | Repo-OTA aus GitHub Release starten |
 | `POST` | `/api/update/upload/app` | App-Datei (`...-app.bin`, signiert) lokal hochladen |
 | `POST` | `/api/update/upload/webui` | Web-UI-Datei (`...-web-ui.bin`, signiert) lokal hochladen |

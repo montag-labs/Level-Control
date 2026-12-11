@@ -19,6 +19,7 @@
 #include "SensorManager.h"
 #include "StringUtils.h"
 #include "UpdateService.h"
+#include "WaterLevel.h"
 #include "WebSupport.h"
 #include "WifiManager.h"
 
@@ -57,9 +58,15 @@ void applySensorSettings(const Config& config) {
     SensorManager& sensor = SensorManager::getInstance();
     sensor.setBehaelterhoehe(config.behaelterhoehe);
     sensor.setOffset(config.offset);
+    sensor.setWaterLevelCm(config.waterLevelCm);
     sensor.setSampleIntervalSeconds(config.sampleIntervalSeconds);
-    if (sensor.getTofRoiSize() != config.tofRoiSize) {
+    if (sensor.getTofRoiSize() != config.tofRoiSize || sensor.getTofRoiShift() != config.tofRoiShift
+        || sensor.getTofDistanceMode() != config.tofDistanceMode
+        || sensor.getTofTimingBudgetMs() != config.tofTimingBudgetMs) {
+        sensor.setTofDistanceMode(config.tofDistanceMode);
+        sensor.setTofTimingBudgetMs(config.tofTimingBudgetMs);
         sensor.setTofRoiSize(config.tofRoiSize);
+        sensor.setTofRoiShift(config.tofRoiShift);
         sensor.init();
     }
 }
@@ -99,6 +106,7 @@ void WebServerDashboard::broadcastSensorData() {
     doc["rohdistanz"] = SensorManager::getInstance().getRawDistance();
     doc["salzstandCm"] = SensorManager::getInstance().getDistanceCm();
     doc["salzstandPercent"] = SensorManager::getInstance().getDistancePercent();
+    doc["waterReached"] = SensorManager::getInstance().isWaterReached();
     std::string json;
     serializeJson(doc, json);
     ws_.textAll(json.c_str());
@@ -229,6 +237,34 @@ void WebServerDashboard::setupRoutes() {
         request->send(200, "application/json", json.c_str());
     });
 
+    // Nur lesend: Rohdaten des letzten Messzyklus zur Fehlersuche beim Einbau.
+    server_.on("/api/sensor-diag", HTTP_GET, [](AsyncWebServerRequest *request) {
+        SensorManager& sensor = SensorManager::getInstance();
+        SensorManager::TofSample samples[SensorManager::kTofSampleCount];
+        const int count = sensor.getTofSamples(samples);
+        JsonDocument doc;
+        doc["roi"] = sensor.getTofRoiSize();
+        doc["shift"] = sensor.getTofRoiShift();
+        doc["distanceMode"] = sensor.getTofDistanceMode();
+        doc["timingBudgetMs"] = sensor.getTofTimingBudgetMs();
+        JsonArray list = doc["samples"].to<JsonArray>();
+        for (int i = 0; i < count; i++) {
+            JsonObject item = list.add<JsonObject>();
+            item["ready"] = samples[i].ready;
+            if (!samples[i].ready) {
+                continue;
+            }
+            item["mm"] = samples[i].distanceMm;
+            item["status"] = samples[i].status;
+            item["statusText"] = VL53L1X::rangeStatusToString(static_cast<VL53L1X::RangeStatus>(samples[i].status));
+            item["signalMcps"] = samples[i].signalMcps;
+            item["ambientMcps"] = samples[i].ambientMcps;
+        }
+        std::string json;
+        serializeJson(doc, json);
+        request->send(200, "application/json", json.c_str());
+    });
+
     server_.on("/api/config", HTTP_GET, [](AsyncWebServerRequest *request) {
         Config config;
         if (ConfigStore::getInstance().load(config)) {
@@ -238,6 +274,11 @@ void WebServerDashboard::setupRoutes() {
             doc["sampleIntervalSeconds"] = config.sampleIntervalSeconds;
             doc["sensorType"] = HardwareVariant::kSensorType;
             doc["tofRoiSize"] = config.tofRoiSize;
+            doc["tofRoiShift"] = config.tofRoiShift;
+            doc["tofDistanceMode"] = config.tofDistanceMode;
+            doc["tofTimingBudgetMs"] = config.tofTimingBudgetMs;
+            doc["waterLevelCm"] = config.waterLevelCm;
+            doc["refillPercent"] = WaterLevel::refillPercent(config.push.triggerPercent, config.behaelterhoehe, config.waterLevelCm);
             std::string json;
             serializeJson(doc, json);
             request->send(200, "application/json", json.c_str());
@@ -286,6 +327,10 @@ void WebServerDashboard::setupRoutes() {
         config.sampleIntervalSeconds = intervalSeconds;
         config.sensorType = HardwareVariant::kSensorType;  // fest durch den Build, Client-Wert wird ignoriert
         config.tofRoiSize = doc["tofRoiSize"] | config.tofRoiSize;
+        config.tofRoiShift = doc["tofRoiShift"] | config.tofRoiShift;
+        config.tofDistanceMode = doc["tofDistanceMode"] | config.tofDistanceMode;
+        config.tofTimingBudgetMs = doc["tofTimingBudgetMs"] | config.tofTimingBudgetMs;
+        config.waterLevelCm = doc["waterLevelCm"] | config.waterLevelCm;
         ConfigRules::sanitize(config);  // normalisiert u. a. den Sensortyp
         if (!ConfigStore::getInstance().save(config)) {
             request->send(500, "application/json", "{\"error\":\"sensor_config_save_failed\"}");
@@ -732,6 +777,10 @@ void WebServerDashboard::setupRoutes() {
         cfgDoc["sampleIntervalSeconds"] = config.sampleIntervalSeconds;
         cfgDoc["sensorType"] = HardwareVariant::kSensorType;
         cfgDoc["tofRoiSize"] = config.tofRoiSize;
+        cfgDoc["tofRoiShift"] = config.tofRoiShift;
+        cfgDoc["tofDistanceMode"] = config.tofDistanceMode;
+        cfgDoc["tofTimingBudgetMs"] = config.tofTimingBudgetMs;
+        cfgDoc["waterLevelCm"] = config.waterLevelCm;
         JsonObject wifiJ = cfgDoc["wifi"].to<JsonObject>();
         wifiJ["ssid"] = config.wifi.ssid;
         wifiJ["password"] = includeSecrets ? config.wifi.password : kPasswordMask;
@@ -824,6 +873,10 @@ void WebServerDashboard::setupRoutes() {
             config.sampleIntervalSeconds = cfg["sampleIntervalSeconds"] | config.sampleIntervalSeconds;
             config.sensorType = HardwareVariant::kSensorType;  // Import darf die Hardware-Variante nicht aendern
             config.tofRoiSize = cfg["tofRoiSize"] | config.tofRoiSize;
+            config.tofRoiShift = cfg["tofRoiShift"] | config.tofRoiShift;
+            config.tofDistanceMode = cfg["tofDistanceMode"] | config.tofDistanceMode;
+            config.tofTimingBudgetMs = cfg["tofTimingBudgetMs"] | config.tofTimingBudgetMs;
+            config.waterLevelCm = cfg["waterLevelCm"] | config.waterLevelCm;
 
             const JsonVariantConst wifi = cfg["wifi"];
             config.wifi.ssid = jsonString(wifi, "ssid", config.wifi.ssid);

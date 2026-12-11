@@ -11,6 +11,8 @@
 
 #include "Config.h"
 #include "ConfigRules.h"
+#include "TofFallback.h"
+#include "WaterLevel.h"
 #include "MailEncoding.h"
 #include "Reminder.h"
 #include "SignatureTrailer.h"
@@ -77,6 +79,62 @@ void test_sanitize_keeps_valid_defaults() {
     TEST_ASSERT_EQUAL_FLOAT(95.0f, config.behaelterhoehe);
     TEST_ASSERT_EQUAL_STRING("rcwl1670", config.sensorType.c_str());
     TEST_ASSERT_EQUAL_INT(16, config.tofRoiSize);
+}
+
+void test_tof_mode_and_timing_sanitized() {
+    Config config;
+    config.tofDistanceMode = 7;
+    config.tofTimingBudgetMs = 150;
+    ConfigRules::sanitize(config);
+    TEST_ASSERT_EQUAL_INT(0, config.tofDistanceMode);
+    TEST_ASSERT_EQUAL_INT(100, config.tofTimingBudgetMs);
+    config.tofDistanceMode = 2;
+    config.tofTimingBudgetMs = 200;
+    ConfigRules::sanitize(config);
+    TEST_ASSERT_EQUAL_INT(2, config.tofDistanceMode);
+    TEST_ASSERT_EQUAL_INT(200, config.tofTimingBudgetMs);
+}
+
+void test_tof_fallback() {
+    TEST_ASSERT_TRUE(TofFallback::isPlausible(2, 608, 603));
+    TEST_ASSERT_TRUE(TofFallback::isPlausible(2, 628, 603));
+    TEST_ASSERT_FALSE(TofFallback::isPlausible(2, 629, 603));  // zu weit weg
+    TEST_ASSERT_FALSE(TofFallback::isPlausible(2, 96, 603));
+    TEST_ASSERT_FALSE(TofFallback::isPlausible(4, 603, 603));  // anderer Fehlerstatus
+    TEST_ASSERT_FALSE(TofFallback::isPlausible(2, 603, 0));    // noch kein Bezugswert
+
+    uint16_t three[] = {610, 604, 607};
+    TEST_ASSERT_EQUAL_UINT16(607, TofFallback::median(three, 3));
+    uint16_t two[] = {604, 607};
+    TEST_ASSERT_EQUAL_UINT16(0, TofFallback::median(two, 2));
+}
+
+void test_water_level() {
+    const float water = WaterLevel::distanceMm(82.0f, 0.0f, 20.5f);
+    TEST_ASSERT_FLOAT_WITHIN(0.1f, 615.0f, water);
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, WaterLevel::distanceMm(82.0f, 0.0f, 0.0f));  // nicht eingestellt
+    TEST_ASSERT_FALSE(WaterLevel::isReached(603.0f, water));                   // Salz ueber dem Wasser
+    TEST_ASSERT_TRUE(WaterLevel::isReached(612.0f, water));
+    TEST_ASSERT_TRUE(WaterLevel::isReached(660.0f, water));
+    TEST_ASSERT_FALSE(WaterLevel::isReached(660.0f, 0.0f));
+    TEST_ASSERT_TRUE(WaterLevel::isWeakWaterSample(2, 618, water));
+    TEST_ASSERT_FALSE(WaterLevel::isWeakWaterSample(2, 600, water));
+    TEST_ASSERT_FALSE(WaterLevel::isWeakWaterSample(2, 700, water));
+    TEST_ASSERT_FALSE(WaterLevel::isWeakWaterSample(4, 618, water));
+    TEST_ASSERT_FLOAT_WITHIN(0.1f, 26.2f, WaterLevel::refillPercent(20.0f, 82.0f, 20.5f));
+    TEST_ASSERT_EQUAL_FLOAT(40.0f, WaterLevel::refillPercent(40.0f, 82.0f, 20.5f));
+    TEST_ASSERT_EQUAL_FLOAT(20.0f, WaterLevel::refillPercent(20.0f, 82.0f, 0.0f));
+}
+
+void test_tof_roi_center_spad() {
+    TEST_ASSERT_EQUAL_INT(199, ConfigRules::tofRoiCenterSpad(8, 0));
+    TEST_ASSERT_EQUAL_INT(199, ConfigRules::tofRoiCenterSpad(16, 2));  // volles Sichtfeld: nichts zu verschieben
+    TEST_ASSERT_EQUAL_INT(167, ConfigRules::tofRoiCenterSpad(8, 1));
+    TEST_ASSERT_EQUAL_INT(231, ConfigRules::tofRoiCenterSpad(8, 2));
+    TEST_ASSERT_EQUAL_INT(195, ConfigRules::tofRoiCenterSpad(8, 3));
+    TEST_ASSERT_EQUAL_INT(60, ConfigRules::tofRoiCenterSpad(8, 4));
+    TEST_ASSERT_EQUAL_INT(151, ConfigRules::tofRoiCenterSpad(4, 1));
+    TEST_ASSERT_EQUAL_INT(58, ConfigRules::tofRoiCenterSpad(4, 4));
 }
 
 void test_sanitize_tof_roi() {
@@ -440,6 +498,10 @@ int main() {
     RUN_TEST(test_version_tag_normalization);
     RUN_TEST(test_sanitize_keeps_valid_defaults);
     RUN_TEST(test_sanitize_tof_roi);
+    RUN_TEST(test_tof_mode_and_timing_sanitized);
+    RUN_TEST(test_tof_roi_center_spad);
+    RUN_TEST(test_tof_fallback);
+    RUN_TEST(test_water_level);
     RUN_TEST(test_sanitize_sensor_limits);
     RUN_TEST(test_sanitize_boundaries_are_inclusive);
     RUN_TEST(test_sanitize_static_ip_gateway_is_optional);

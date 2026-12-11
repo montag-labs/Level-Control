@@ -28,8 +28,14 @@
     { value: 4, key: 'roiNarrow' }
   ];
 
+  const TOF_SHIFT_KEYS = ['roiShiftCenter', 'roiShiftA', 'roiShiftB', 'roiShiftC', 'roiShiftD'];
+
   let sensorType = $state('rcwl1670');
   let tofRoiSize = $state('16');
+  let tofRoiShift = $state('0');
+  let tofDistanceMode = $state('0');
+  let tofTimingBudgetMs = $state('100');
+  let waterLevel = $state('0');
   let offset = $state('0');
   let height = $state('95');
   let intervalValue = $state('5');
@@ -64,6 +70,10 @@
     if (dirty) return;
     sensorType = data.sensorType || 'rcwl1670';
     tofRoiSize = String(data.tofRoiSize || 16);
+    tofRoiShift = String(data.tofRoiShift || 0);
+    tofDistanceMode = String(data.tofDistanceMode || 0);
+    tofTimingBudgetMs = String(data.tofTimingBudgetMs || 100);
+    waterLevel = String(Math.round((data.waterLevelCm || 0) * 10) / 10);
     offset = String(data.offset ?? '');
     height = String(data.behaelterhoehe ?? '');
     if (data.sampleIntervalSeconds) {
@@ -105,6 +115,28 @@
     return () => { cancelled = true; };
   });
 
+  // Rohwerte des Sensors verwenden: auch schwache Messungen, die als "Sensorfehler" angezeigt werden.
+  async function takeWaterLevel() {
+    let distanceCm = NaN;
+    try {
+      if (sensorType === 'vl53l1x') {
+        const diag = await (await fetch('/api/sensor-diag', { cache: 'no-store' })).json();
+        const values = (diag.samples || []).filter((s) => s.ready && (s.status === 0 || s.status === 2))
+          .map((s) => s.mm).sort((a, b) => a - b);
+        if (values.length >= 3) distanceCm = values[Math.floor(values.length / 2)] / 10;
+      } else if (data.sensorValid) {
+        distanceCm = data.rohdistanz * 100;
+      }
+    } catch (_) { /* Hinweis folgt */ }
+    const level = Math.round((Number(height) + Number(offset) - distanceCm) * 10) / 10;
+    if (!(level > 0 && level < Number(height))) {
+      showNotice('error', t('config.sensor.waterNoValue'));
+      return;
+    }
+    waterLevel = String(level);
+    dirty = true;
+  }
+
   async function save() {
     if (saving) return false;
     intervalChecked = true;
@@ -122,21 +154,28 @@
       return false;
     }
 
+    const water = Number(waterLevel) || 0;
+    if (!(water >= 0 && water < tankHeight)) {
+      showNotice('error', t('config.sensor.waterRange'));
+      return false;
+    }
+
     saving = true;
     try {
       const response = await adminFetch('/api/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ behaelterhoehe: tankHeight, offset: Number(offset), sampleIntervalSeconds: intervalSeconds, sensorType, tofRoiSize: Number(tofRoiSize) })
+        body: JSON.stringify({ behaelterhoehe: tankHeight, offset: Number(offset), sampleIntervalSeconds: intervalSeconds, sensorType, tofRoiSize: Number(tofRoiSize), tofRoiShift: Number(tofRoiShift), tofDistanceMode: Number(tofDistanceMode), tofTimingBudgetMs: Number(tofTimingBudgetMs), waterLevelCm: water })
       });
       if (!response.ok) {
         showNotice('error', t('config.sensor.saveFailed'));
         return false;
       }
       showNotice('success', t('config.sensor.saved'));
-      data = { ...data, behaelterhoehe: tankHeight, offset: Number(offset), sampleIntervalSeconds: intervalSeconds, sensorType, tofRoiSize: Number(tofRoiSize) };
+      data = { ...data, waterLevelCm: water, behaelterhoehe: tankHeight, offset: Number(offset), sampleIntervalSeconds: intervalSeconds, sensorType, tofRoiSize: Number(tofRoiSize), tofRoiShift: Number(tofRoiShift), tofDistanceMode: Number(tofDistanceMode), tofTimingBudgetMs: Number(tofTimingBudgetMs) };
       intervalChecked = false;
       dirty = false;
+      loadConfig();  // wirksame Nachfuellschwelle neu holen
       return true;
     } catch (_) {
       showNotice('error', t('config.sensor.saveFailed'));
@@ -180,6 +219,34 @@
       </select>
     </label>
     <p class="helper-text field-help">{t('config.sensor.roiHint')}</p>
+
+    <label class="field-row">
+      <span>{t('config.sensor.roiShift')}</span>
+      <select bind:value={tofRoiShift} disabled={tofRoiSize === '16'}>
+        {#each TOF_SHIFT_KEYS as key, index}
+          <option value={String(index)}>{t(`config.sensor.${key}`)}</option>
+        {/each}
+      </select>
+    </label>
+    <p class="helper-text field-help">{t('config.sensor.roiShiftHint')}</p>
+
+    <label class="field-row">
+      <span>{t('config.sensor.distanceMode')}</span>
+      <select bind:value={tofDistanceMode}>
+        <option value="0">{t('config.sensor.modeShort')}</option>
+        <option value="1">{t('config.sensor.modeMedium')}</option>
+        <option value="2">{t('config.sensor.modeLong')}</option>
+      </select>
+    </label>
+
+    <label class="field-row">
+      <span>{t('config.sensor.timingBudget')}</span>
+      <select bind:value={tofTimingBudgetMs}>
+        <option value="100">100 ms</option>
+        <option value="200">200 ms</option>
+      </select>
+    </label>
+    <p class="helper-text field-help">{t('config.sensor.timingHint')}</p>
   {/if}
 
   <label class="field-row">
@@ -195,6 +262,15 @@
   {#if tofRangeExceeded}
     <p class="field-error" role="alert">{t('config.sensor.tofRangeWarning', { sum: Math.round(tofRangeSum), max: LIMITS.tofMaxRangeCm })}</p>
   {/if}
+
+  <div class="field-row">
+    <span>{t('config.sensor.waterLevel')}</span>
+    <span class="field-control field-control--inline">
+      <input class="sensor-fixed-width" type="number" min="0" step="0.1" aria-label={t('config.sensor.waterLevel')} bind:value={waterLevel} />
+      <button type="button" class="secondary-sm" onclick={takeWaterLevel}>{t('config.sensor.waterTake')}</button>
+    </span>
+  </div>
+  <p class="helper-text field-help">{t('config.sensor.waterHint')}</p>
 
   <label class="field-row field-row--top-align">
     <span><FieldLabel text={t('config.sensor.sampleRate')} required={true} /></span>

@@ -58,6 +58,11 @@ struct Config {
     unsigned long sampleIntervalSeconds = 5;
     std::string sensorType = "rcwl1670";
     int tofRoiSize = 16;  // VL53L1X Sichtfeld (SPADs je Kante): 16 = voll, 8 = mittel, 4 = eng
+    // Verschiebt das verkleinerte Sichtfeld: 0 = Mitte, 1/2 und 3/4 = jeweils gegenueberliegende Seiten.
+    int tofRoiShift = 0;
+    int tofDistanceMode = 0;       // VL53L1X: 0 = Short, 1 = Medium, 2 = Long
+    int tofTimingBudgetMs = 100;   // Messdauer je Einzelmessung: 100 oder 200 ms
+    float waterLevelCm = 0.0f;     // Wasserebene ab Behaelterboden, 0 = nicht eingestellt (siehe WaterLevel.h)
     std::string adminPasswordHash;
 };
 
@@ -69,6 +74,10 @@ constexpr float kMaxOffsetCm = 200.0f;
 constexpr int kTofRoiFull = 16;
 constexpr int kTofRoiMedium = 8;
 constexpr int kTofRoiNarrow = 4;
+constexpr int kTofRoiShiftMax = 4;
+constexpr int kTofDistanceModeMax = 2;
+constexpr int kTofTimingBudgetDefaultMs = 100;
+constexpr int kTofTimingBudgetLongMs = 200;
 constexpr unsigned long kMinSampleIntervalSeconds = 5UL;
 constexpr unsigned long kMaxSampleIntervalSeconds = 2592000UL;  // 30 Tage
 }  // namespace ConfigLimits

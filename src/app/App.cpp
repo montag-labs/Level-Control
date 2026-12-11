@@ -7,6 +7,7 @@
 #include "DebugLogger.h"
 #include "HistoryManager.h"
 #include "NetworkWorker.h"
+#include "SensorLog.h"
 #include "SensorManager.h"
 #include "SystemState.h"
 #include "UpdateService.h"
@@ -63,6 +64,7 @@ void App::init() {
     SensorManager::getInstance().init();
     // HistoryManager nach dem LittleFS-Mount (WebServerDashboard::init) initialisieren
     HistoryManager::getInstance().init();
+    SensorLog::getInstance().init();
 
     // MQTT und E-Mail laufen in einem eigenen Task (siehe NetworkWorker).
     NetworkWorker::start();
@@ -109,6 +111,8 @@ void App::loop() {
         // Sofort nach jeder Messung Sensordaten übertragen, damit die UI ohne Verzögerung aktualisiert wird.
         WebServerDashboard::getInstance().broadcastSensorData();
     }
+
+    SensorLog::getInstance().tick();
 
     // Level-Control-Verlauf alle 60 s prüfen; HistoryManager entscheidet intern ob 6h vergangen
     if (lastHistoryCheck_ == 0 || now - lastHistoryCheck_ >= 60000UL) {

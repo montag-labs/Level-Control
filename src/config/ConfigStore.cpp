@@ -128,6 +128,10 @@ bool ConfigStore::load(Config& config) {
         parsed.sampleIntervalSeconds = getUlong(root, "sampleIntervalSeconds", parsed.sampleIntervalSeconds);
         parsed.sensorType = HardwareVariant::kSensorType;  // fest durch den Build, nicht konfigurierbar
         parsed.tofRoiSize = getInt(root, "tofRoiSize", parsed.tofRoiSize);
+        parsed.tofRoiShift = getInt(root, "tofRoiShift", parsed.tofRoiShift);
+        parsed.tofDistanceMode = getInt(root, "tofDistanceMode", parsed.tofDistanceMode);
+        parsed.tofTimingBudgetMs = getInt(root, "tofTimingBudgetMs", parsed.tofTimingBudgetMs);
+        parsed.waterLevelCm = getFloat(root, "waterLevelCm", parsed.waterLevelCm);
         parsed.adminPasswordHash = getStr(root, "adminPasswordHash", "");
 
         std::vector<std::string> fallbackReasons;
@@ -208,6 +212,10 @@ bool ConfigStore::save(const Config& input) {
     putUlong(root, "sampleIntervalSeconds", config.sampleIntervalSeconds);
     putStr(root, "sensorType", config.sensorType);
     putInt(root, "tofRoiSize", config.tofRoiSize);
+    putInt(root, "tofRoiShift", config.tofRoiShift);
+    putInt(root, "tofDistanceMode", config.tofDistanceMode);
+    putInt(root, "tofTimingBudgetMs", config.tofTimingBudgetMs);
+    putFloat(root, "waterLevelCm", config.waterLevelCm);
     putStr(root, "adminPasswordHash", config.adminPasswordHash);
 
     std::string jsonStr;

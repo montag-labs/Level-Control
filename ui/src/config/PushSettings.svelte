@@ -8,7 +8,9 @@
   import ConfigPanel from './ConfigPanel.svelte';
   import { isMaskedPassword, PASSWORD_MASK, runPushJob } from './helpers.js';
 
-  let { lang = 'de', onDirtyStateChange = () => {} } = $props();
+  let { data = {}, lang = 'de', onDirtyStateChange = () => {} } = $props();
+  // entspricht WaterLevel::refillPercent in der Firmware
+  const waterPercent = $derived(data.waterLevelCm > 0 && data.behaelterhoehe > 0 ? Math.min(100, (data.waterLevelCm + 1) / data.behaelterhoehe * 100) : 0);
   const t = $derived(createTranslator(lang));
 
   // Standardtexte der E-Mail (Inhalt der Nachricht, unabhängig von der UI-Sprache)
@@ -324,6 +326,9 @@
 
   <h3>{t('config.push.trigger')}</h3>
   <label class="field-row"><span>{t('config.push.threshold')}</span><input type="number" min="0" max="100" step="0.1" bind:value={push.triggerPercent} /></label>
+  {#if waterPercent > Number(push.triggerPercent)}
+    <p class="helper-text field-help">{t('config.push.thresholdWater', { percent: waterPercent.toFixed(1) })}</p>
+  {/if}
 
   <h3>{t('config.push.schedule')}</h3>
   <p class="helper-text">{t('config.push.scheduleHint')}</p>

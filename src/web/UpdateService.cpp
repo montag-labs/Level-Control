@@ -26,7 +26,10 @@ constexpr char kReleaseTagBaseUrl[] = LEVEL_CONTROL_RELEASE_TAG_BASE_URL;
 constexpr char kUserAgent[] = "Level-Control-OTA/1.0";
 constexpr uint32_t kRestartDelayMs = 2500;
 constexpr size_t kDownloadBufferSize = 4096;
-constexpr unsigned long kManifestCacheTtlMs = 300000;
+constexpr unsigned long kManifestCacheTtlMs = 300000;  // Abfragen aus der Weboberflaeche
+// Ohne Zutun (MQTT-Status) selten nachfragen: Jeder Abruf braucht fuer TLS viel Speicher am Stueck.
+constexpr unsigned long kBackgroundRefreshMs = 6UL * 60UL * 60UL * 1000UL;
+constexpr unsigned long kBackgroundRetryMs = 15UL * 60UL * 1000UL;  // nach einem Fehlschlag
 constexpr unsigned long kUploadStallTimeoutMs = 300000;
 constexpr size_t kMaxUpdateRequestBytes = 512;
 
@@ -125,7 +128,8 @@ std::string UpdateService::installedVersion() const {
 }
 
 void UpdateService::refreshManifestInBackgroundIfStale() {
-    if (manifestCache_.isStale(kManifestCacheTtlMs) && !manifestFetchInProgress_ && WiFi.status() == WL_CONNECTED) {
+    const unsigned long ttlMs = manifestCache_.error().empty() ? kBackgroundRefreshMs : kBackgroundRetryMs;
+    if (manifestCache_.isStale(ttlMs) && !manifestFetchInProgress_ && WiFi.status() == WL_CONNECTED) {
         startBackgroundManifestFetch();
     }
 }
@@ -422,6 +426,7 @@ bool UpdateService::fetchLatestManifest(ReleaseManifest& manifest, std::string& 
     HTTPClient http;
     http.setTimeout(15000);
     http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+    http.useHTTP10(true);  // keine Chunks, damit die Antwort direkt vom Stream gelesen werden kann
     if (!http.begin(client, kLatestReleaseApiUrl)) {
         error = "Release-Information konnte nicht geladen werden";
         return false;
@@ -436,16 +441,26 @@ bool UpdateService::fetchLatestManifest(ReleaseManifest& manifest, std::string& 
         return false;
     }
 
-    const std::string raw = http.getString().c_str();
+    // Nicht erst die ganze Antwort (rund 14 KB) in einen String laden und kopieren: Dafuer fehlte nach einigen
+    // Stunden ein zusammenhaengender Speicherblock (std::bad_alloc, Neustart).
+    const bool parsed = parseLatestRelease(http.getStream(), manifest, error);
     http.end();
-    return parseLatestRelease(raw, manifest, error);
+    return parsed;
 }
 
 // Erwartet pro Komponente ein signiertes Release-Asset: "...-app.bin" (App) bzw. "...-web-ui.bin" (Web-UI).
-bool UpdateService::parseLatestRelease(const std::string& rawJson, ReleaseManifest& manifest, std::string& error) {
+bool UpdateService::parseLatestRelease(Stream& body, ReleaseManifest& manifest, std::string& error) {
     manifest = {};
+    // Nur die benoetigten Felder behalten; der Filter fuer assets[0] gilt fuer alle Eintraege.
+    JsonDocument filter;
+    filter["tag_name"] = true;
+    filter["html_url"] = true;
+    filter["assets"][0]["name"] = true;
+    filter["assets"][0]["browser_download_url"] = true;
+    filter["assets"][0]["size"] = true;
+
     JsonDocument doc;
-    if (deserializeJson(doc, rawJson) != DeserializationError::Ok) {
+    if (deserializeJson(doc, body, DeserializationOption::Filter(filter)) != DeserializationError::Ok) {
         error = "Release-Antwort ist kein gültiges JSON";
         return false;
     }

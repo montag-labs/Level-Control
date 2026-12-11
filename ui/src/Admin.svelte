@@ -111,7 +111,7 @@
       {:else if activeModule === 'mqtt_ha'}
         <MqttSettings {data} {lang} onDirtyStateChange={reportDirty} />
       {:else if activeModule === 'push'}
-        <PushSettings {lang} onDirtyStateChange={reportDirty} />
+        <PushSettings {data} {lang} onDirtyStateChange={reportDirty} />
       {:else}
         <SensorSettings bind:data {loadConfig} {lang} onDirtyStateChange={reportDirty} />
       {/if}

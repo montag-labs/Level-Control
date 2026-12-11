@@ -91,7 +91,7 @@ private:
 
     // Release-Manifest
     bool fetchLatestManifest(ReleaseManifest& manifest, std::string& error);
-    static bool parseLatestRelease(const std::string& rawJson, ReleaseManifest& manifest, std::string& error);
+    static bool parseLatestRelease(Stream& body, ReleaseManifest& manifest, std::string& error);
     void refreshManifestInBackgroundIfStale();
     void startBackgroundManifestFetch();
     std::string resolveTarget(const ReleaseManifest& manifest, const std::string& requestedTarget, std::string& error) const;

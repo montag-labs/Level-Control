@@ -26,6 +26,20 @@ const PushConfig& pushDefaults() {
 
 namespace ConfigRules {
 
+uint8_t tofRoiCenterSpad(int roiSize, int shift) {
+    // Spalte/Zeile in der 16x16-SPAD-Matrix (Tabelle UM2555); Spalte 8, Zeile 7 = Mitte (SPAD 199).
+    int column = 8;
+    int row = 7;
+    const int step = (ConfigLimits::kTofRoiFull - roiSize) / 2;  // bis an den Rand der Matrix
+    if (step > 0) {
+        if (shift == 1) column -= step;
+        if (shift == 2) column += step;
+        if (shift == 3) row -= step;
+        if (shift == 4) row += step;
+    }
+    return static_cast<uint8_t>(row < 8 ? 128 + column * 8 + row : 127 - column * 8 - (row - 8));
+}
+
 std::string normalizeReminderCycle(const std::string& value) {
     return (value == "week" || value == "month") ? value : "day";
 }
@@ -144,6 +158,18 @@ void sanitize(Config& config, std::vector<std::string>* reasons) {
     if (config.tofRoiSize != ConfigLimits::kTofRoiFull && config.tofRoiSize != ConfigLimits::kTofRoiMedium
         && config.tofRoiSize != ConfigLimits::kTofRoiNarrow) {
         config.tofRoiSize = ConfigLimits::kTofRoiFull;
+    }
+    if (config.tofRoiShift < 0 || config.tofRoiShift > ConfigLimits::kTofRoiShiftMax) {
+        config.tofRoiShift = 0;
+    }
+    if (config.tofDistanceMode < 0 || config.tofDistanceMode > ConfigLimits::kTofDistanceModeMax) {
+        config.tofDistanceMode = 0;
+    }
+    if (config.tofTimingBudgetMs != ConfigLimits::kTofTimingBudgetLongMs) {
+        config.tofTimingBudgetMs = ConfigLimits::kTofTimingBudgetDefaultMs;
+    }
+    if (!(config.waterLevelCm > 0.0f && config.waterLevelCm < config.behaelterhoehe)) {
+        config.waterLevelCm = 0.0f;
     }
 }
 

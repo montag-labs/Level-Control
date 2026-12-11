@@ -6,6 +6,7 @@ ui/node_modules/
 ui/dist/
 ui/.vite/
 release/
+print/
 *.log
 hil-result.txt
 ToDo.md

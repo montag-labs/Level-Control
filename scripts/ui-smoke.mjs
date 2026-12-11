@@ -190,7 +190,7 @@ async function main() {
 
   // Eigenes Profil, damit weder ein laufender Browser noch Reste früherer Läufe stören.
   const userDataDir = mkdtempSync(join(tmpdir(), 'ui-smoke-'));
-  const browser = await puppeteer.launch({ executablePath: findBrowser(), headless: true, userDataDir, args: ['--no-sandbox'] });
+  const browser = await puppeteer.launch({ executablePath: findBrowser(), headless: true, userDataDir, args: ['--no-sandbox', '--edge-skip-compat-layer-relaunch'] });
   try {
     const page = await browser.newPage();
     page.setDefaultTimeout(10000);
@@ -243,6 +243,27 @@ async function main() {
     await shot('01-dashboard');
     dump.dashboardText = await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 600));
 
+    step('resume');
+    // --- Seite war lange verborgen: neuer Wert wird abgerufen, danach wieder normaler Status
+    const resumeStates = await page.evaluate(async () => {
+      const state = () => document.querySelector('.dash .state').textContent.trim();
+      const setVisibility = (value) => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => value });
+        document.dispatchEvent(new Event('visibilitychange'));
+      };
+      const realNow = Date.now;
+      setVisibility('hidden');
+      Date.now = () => realNow() + 60000;
+      setVisibility('visible');
+      await Promise.resolve();
+      const during = state();
+      await new Promise((r) => setTimeout(r, 400));
+      Date.now = realNow;
+      return { during, after: state() };
+    });
+    assert.match(resumeStates.during, language === 'en' ? /Fetching current value/ : /Rufe aktuellen Wert ab/);
+    assert.doesNotMatch(resumeStates.after, /Rufe aktuellen Wert|Fetching current value/);
+
     // Admin öffnen + anmelden
     const tabs = await page.$$('.tabs .tab');
     assert.ok(tabs.length >= 2, 'Navigation nicht gefunden');
@@ -259,6 +280,7 @@ async function main() {
     const moduleNames = ['sensor', 'wifi', 'mqtt', 'push', 'backup', 'password', 'update', 'system'];
     const openModule = async (index) => {
       const buttons = await page.$$('.admin-module-nav button');
+      await page.evaluate(() => window.scrollTo(0, 0));  // sonst verdecken feste Leisten die Navigation
       await buttons[index].click();
       await pause(500);
     };
@@ -286,6 +308,7 @@ async function main() {
     assert.equal(sensorCall.body.behaelterhoehe, 120);
     assert.equal(sensorCall.body.sampleIntervalSeconds, 300);
     assert.equal(sensorCall.body.sensorType, 'rcwl1670');
+    assert.equal(sensorCall.body.waterLevelCm, 0);
 
     step('sensor invalid');
     // --- Sensor: ungültige Höhe wird abgelehnt (kein weiterer POST)

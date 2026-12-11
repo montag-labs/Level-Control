@@ -6,6 +6,7 @@
 
   export let data;
   export let wsConnected = true;
+  export let refreshing = false;
   export let lastSensorUpdate = 0;
   export let lang = 'de';
 
@@ -16,7 +17,6 @@
     { id: '12m', label: '12 M', months: 12 }
   ];
 
-  const REFILL_THRESHOLD = 20;   // Prozent, darunter gilt „Nachfüllen"
   const DAY_MS = 86400000;
   const CHART_HEIGHT = 250;
   const Y_GRID = [0, 25, 50, 75, 100];
@@ -65,7 +65,7 @@
   }
 
   // Verbrauch aus den letzten 21 Tagen seit der letzten Nachfüllung (Sprung > 40 Prozentpunkte) -> Tage bis zur Schwelle.
-  function computeReach(points, percent) {
+  function computeReach(points, percent, threshold) {
     if (points.length < 2 || !Number.isFinite(percent)) return null;
     const end = points[points.length - 1];
     let first = end;
@@ -78,7 +78,7 @@
     if (spanDays < 2) return null;
     const ratePerDay = (first.value - end.value) / spanDays;
     if (ratePerDay < 0.05) return null;
-    return Math.max(0, Math.round((percent - REFILL_THRESHOLD) / ratePerDay));
+    return Math.max(0, Math.round((percent - threshold) / ratePerDay));
   }
 
   function buildTicks(periodId, start, end, isCompact, loc) {
@@ -119,6 +119,8 @@
 
   let nowMs = Date.now();
   let tickInterval;
+  // Beim Aufwachen laeuft der Sekundentakt nach: Uhr sofort nachziehen.
+  $: lastSensorUpdate, refreshing, (nowMs = Date.now());
   $: t = createTranslator(lang);
   $: locale = lang === 'en' ? 'en-US' : 'de-DE';
 
@@ -144,18 +146,24 @@
   $: isStale = lastSensorUpdate > 0 && (nowMs - lastSensorUpdate) > staleThresholdMs;
   $: lastUpdateAgeSec = lastSensorUpdate > 0 ? Math.floor((nowMs - lastSensorUpdate) / 1000) : null;
 
+  // Prozent, darunter gilt „Nachfüllen": vom Gerät (Push-Schwelle, nie unter der Wasserebene).
+  $: refillThreshold = Number.isFinite(data?.refillPercent) ? Math.round(data.refillPercent * 10) / 10 : 20;
   $: currentPercent = Number.isFinite(data?.salzstandPercent) ? data.salzstandPercent : 0;
   $: tankPercent = Math.min(100, Math.max(0, currentPercent));
-  $: sensorState = !wsConnected
+  $: sensorState = refreshing
+    ? 'refreshing'
+    : !wsConnected
     ? 'disconnected'
     : data.sensorValid === false
       ? 'error'
       : isStale
         ? 'stale'
-        : currentPercent <= REFILL_THRESHOLD
+        : data.waterReached
+          ? 'water'
+        : currentPercent <= refillThreshold
           ? 'refill'
           : 'ok';
-  $: tone = sensorState === 'ok' ? 'ok' : sensorState === 'refill' || sensorState === 'stale' ? 'warn' : 'bad';
+  $: tone = sensorState === 'ok' || sensorState === 'refreshing' ? 'ok' : sensorState === 'refill' || sensorState === 'water' || sensorState === 'stale' ? 'warn' : 'bad';
   $: sensorStateLabel = t(`dashboard.sensorState${sensorState.charAt(0).toUpperCase()}${sensorState.slice(1)}`);
 
   $: alertText = sensorState === 'disconnected'
@@ -164,13 +172,15 @@
       ? `${t('dashboard.stale')} (${ago(lastUpdateAgeSec ?? 0)})`
       : sensorState === 'error'
         ? t('dashboard.sensorError')
+        : sensorState === 'water'
+          ? t('dashboard.waterReached')
         : sensorState === 'refill'
           ? t('dashboard.refill')
           : '';
 
   $: [pctInt, pctDec] = currentPercent.toFixed(1).split('.');
   $: decimalSeparator = lang === 'en' ? '.' : ',';
-  $: reachDays = computeReach(history, currentPercent);
+  $: reachDays = computeReach(history, currentPercent, refillThreshold);
   $: reachLabel = reachDays === null ? t('dashboard.reachNoData')
     : reachDays === 0 ? t('dashboard.reachNow')
     : reachDays > 365 ? t('dashboard.reachOverYear')
@@ -209,9 +219,9 @@
   $: activePeriod, (hover = null);
 </script>
 
-<div class="dash tone-{tone}">
+<div class="dash tone-{tone}" class:refreshing={sensorState === 'refreshing'}>
   {#if alertText}
-    <div class="alert" role={sensorState === 'refill' ? 'status' : 'alert'}>
+    <div class="alert" role={sensorState === 'refill' || sensorState === 'water' ? 'status' : 'alert'}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg>
       <span>{alertText}</span>
     </div>
@@ -219,7 +229,7 @@
 
   <section class="card hero">
     <div class="tank-wrap gauge">
-      <div class="tank" aria-hidden="true" style="--p: {tankPercent}">
+      <div class="tank" aria-hidden="true" style="--p: {tankPercent}; --thr: {refillThreshold}">
         <i class="sensor"></i>
         <div class="beam"><span>{nf2.format(data.rohdistanz)} m</span></div>
         <div class="salt"></div>
@@ -228,7 +238,7 @@
       <div class="scale" aria-hidden="true">
         <span style="bottom:100%">100 %</span>
         <span style="bottom:50%">50 %</span>
-        <span class="warn" style="bottom:{REFILL_THRESHOLD}%">{REFILL_THRESHOLD} %</span>
+        <span class="warn" style="bottom:{refillThreshold}%">{Math.round(refillThreshold)} %</span>
         <span style="bottom:0">0 %</span>
       </div>
     </div>
@@ -292,8 +302,8 @@
             <text class="axis" x={xOf(tick.t)} y={CHART_HEIGHT - 6} text-anchor="middle">{tick.label}</text>
           {/each}
 
-          <line class="thr" x1={pad.l} x2={chartWidth - pad.r} y1={yOf(REFILL_THRESHOLD)} y2={yOf(REFILL_THRESHOLD)} />
-          <text class="thr-text" x={chartWidth - pad.r} y={yOf(REFILL_THRESHOLD) + 13} text-anchor="end">{t('dashboard.refillBelow', { n: REFILL_THRESHOLD })}</text>
+          <line class="thr" x1={pad.l} x2={chartWidth - pad.r} y1={yOf(refillThreshold)} y2={yOf(refillThreshold)} />
+          <text class="thr-text" x={chartWidth - pad.r} y={yOf(refillThreshold) + 13} text-anchor="end">{t('dashboard.refillBelow', { n: Math.round(refillThreshold) })}</text>
 
           {#if areaPath}
             <path d={areaPath} fill="url(#level-area)" />
@@ -362,6 +372,8 @@
   }
 
   .dash.tone-warn { --st: var(--warn); }
+  .dash.refreshing .state .dot { animation: pulse 1s ease-in-out infinite alternate; }
+  @keyframes pulse { to { opacity: 0.25; } }
   .dash.tone-bad { --st: var(--bad); }
   .dash.tone-bad .gauge { opacity: 0.3; }
   .dash.tone-bad .val { opacity: 0.6; }
@@ -482,7 +494,7 @@
     position: absolute;
     left: 0;
     right: 0;
-    bottom: 20%;
+    bottom: calc(var(--thr, 20) * 1%);
     border-top: 1.5px dashed var(--warn);
     z-index: 2;
   }

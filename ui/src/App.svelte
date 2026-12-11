@@ -34,6 +34,12 @@
     sampleIntervalSeconds: 5,
     sensorType: 'rcwl1670',
     tofRoiSize: 16,
+    tofRoiShift: 0,
+    tofDistanceMode: 0,
+    tofTimingBudgetMs: 100,
+    waterLevelCm: 0,
+    refillPercent: 20,
+    waterReached: false,
     mqttState: 'unknown',
     sensorValid: false
   };
@@ -42,6 +48,11 @@
   let wsConnected = false;
   let lastSensorUpdate = 0;
   let wsDestroyed = false;
+  let reconnectTimer;
+  // Nach dem Laden oder Aufwachen der Seite: noch kein frischer Messwert da.
+  let refreshing = false;
+  let refreshTimer;
+  let hiddenSince = 0;
   let adminHasUnsavedChanges = false;
 
   // Auch beim Neuladen oder Schließen des Tabs vor ungespeicherten Änderungen warnen.
@@ -104,6 +115,38 @@
     applyTheme(theme === 'day' ? 'night' : 'day');
   }
 
+  function startRefreshing() {
+    refreshing = true;
+    clearTimeout(refreshTimer);
+    // Kommt kein gueltiger Wert, zeigt die Anzeige danach wieder den echten Zustand.
+    const timeoutMs = Math.max(20000, (data.sampleIntervalSeconds || 5) * 1000 + 10000);
+    refreshTimer = setTimeout(stopRefreshing, timeoutMs);
+  }
+
+  function stopRefreshing() {
+    refreshing = false;
+    clearTimeout(refreshTimer);
+  }
+
+  // Eine schlafende Seite kann eine tote Verbindung oder alte, aufgestaute Nachrichten haben.
+  function onVisibilityChange() {
+    if (document.visibilityState === 'hidden') {
+      hiddenSince = Date.now();
+      return;
+    }
+    const hiddenMs = hiddenSince ? Date.now() - hiddenSince : 0;
+    hiddenSince = 0;
+    if (hiddenMs < 10000) return;
+    startRefreshing();
+    clearTimeout(reconnectTimer);
+    if (ws) {
+      ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
+      ws.close();
+    }
+    wsConnected = false;
+    connectWs();
+  }
+
   function connectWs() {
     if (wsDestroyed) return;
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -117,11 +160,13 @@
       const msg = JSON.parse(event.data);
       if (msg.type === 'sensor') {
         data.sensorValid = msg.valid !== false;
+        data.waterReached = msg.waterReached === true;
         if (data.sensorValid) {
           data.rohdistanz = msg.rohdistanz;
           data.salzstandCm = msg.salzstandCm;
           data.salzstandPercent = msg.salzstandPercent;
           lastSensorUpdate = Date.now();
+          stopRefreshing();
         }
       } else if (msg.type === 'wifi') {
         data.wifiSignal = msg.signal;
@@ -139,7 +184,7 @@
     ws.onclose = () => {
       wsConnected = false;
       if (!wsDestroyed) {
-        setTimeout(connectWs, 3000);
+        reconnectTimer = setTimeout(connectWs, 3000);
       }
     };
 
@@ -157,7 +202,10 @@
     restoreCachedData();
 
     // Connect to WebSocket (with auto-reconnect)
+    startRefreshing();
     connectWs();
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    if (document.visibilityState === 'hidden') hiddenSince = Date.now();
 
     // Load initial config
     loadConfig();
@@ -177,6 +225,9 @@
 
     return () => {
       wsDestroyed = true;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      clearTimeout(reconnectTimer);
+      clearTimeout(refreshTimer);
       if (ws) ws.close();
     };
   });
@@ -188,6 +239,11 @@
       data.sampleIntervalSeconds = config.sampleIntervalSeconds || 5;
       data.sensorType = config.sensorType || 'rcwl1670';
       data.tofRoiSize = config.tofRoiSize || 16;
+      data.tofRoiShift = config.tofRoiShift || 0;
+      data.tofDistanceMode = config.tofDistanceMode || 0;
+      data.tofTimingBudgetMs = config.tofTimingBudgetMs || 100;
+      data.waterLevelCm = config.waterLevelCm || 0;
+      data.refillPercent = config.refillPercent ?? 20;
       persistData();
     });
   }
@@ -307,7 +363,7 @@
 
   <section class="module-shell" class:module-shell--panel={activeTab !== 'dashboard'}>
     {#if activeTab === 'dashboard'}
-      <Dashboard bind:data {wsConnected} {lastSensorUpdate} {lang} />
+      <Dashboard bind:data {wsConnected} {refreshing} {lastSensorUpdate} {lang} />
     {:else if activeTab === 'admin'}
       <Admin bind:data {loadConfig} currentVersion={versionStr} {lang} onDirtyStateChange={(dirty) => (adminHasUnsavedChanges = dirty)} />
     {/if}

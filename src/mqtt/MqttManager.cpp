@@ -246,7 +246,7 @@ void MqttManager::reconfigureFromStoredConfig() {
 
 void MqttManager::publishPeriodicState() {
     SensorManager& sensor = SensorManager::getInstance();
-    const char* sensorStatus = sensor.hasValidReading() ? "ok" :
+    const char* sensorStatus = sensor.hasValidReading() ? (sensor.isWaterReached() ? "water_level" : "ok") :
                                (sensor.getLastPingUs() == 0 ? "timeout" : "out_of_range");
     publishSensorState(sensor.getDistancePercent(), sensor.getDistanceCm(), sensor.getRawDistance(),
                        sensor.getLastPingUs(), sensor.hasValidReading(), sensorStatus);

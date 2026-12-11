@@ -17,6 +17,7 @@
 #include "MailEncoding.h"
 #include "Reminder.h"
 #include "StringUtils.h"
+#include "WaterLevel.h"
 
 namespace {
 constexpr unsigned long kProcessIntervalMs = 10000UL;
@@ -341,7 +342,9 @@ void PushNotificationManager::process(float levelPercent, float levelCm, float r
         return;
     }
 
-    const bool isBelowThreshold = levelPercent <= config.push.triggerPercent;
+    // Nie unterhalb der Wasserebene: dort wuerde die Schwelle nie erreicht.
+    const bool isBelowThreshold = levelPercent
+        <= WaterLevel::refillPercent(config.push.triggerPercent, config.behaelterhoehe, config.waterLevelCm);
     if (!isBelowThreshold) {
         wasBelowThreshold_ = false;
         return;
