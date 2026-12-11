@@ -30,6 +30,7 @@ constexpr unsigned long kManifestCacheTtlMs = 300000;  // Abfragen aus der Webob
 // Ohne Zutun (MQTT-Status) selten nachfragen: Jeder Abruf braucht fuer TLS viel Speicher am Stueck.
 constexpr unsigned long kBackgroundRefreshMs = 6UL * 60UL * 60UL * 1000UL;
 constexpr unsigned long kBackgroundRetryMs = 15UL * 60UL * 1000UL;  // nach einem Fehlschlag
+constexpr unsigned long kForcedRefreshMinGapMs = 20UL * 1000UL;     // manuelle Abfrage: Mindestabstand
 constexpr unsigned long kUploadStallTimeoutMs = 300000;
 constexpr size_t kMaxUpdateRequestBytes = 512;
 
@@ -374,7 +375,15 @@ void UpdateService::sendStatus(AsyncWebServerRequest *request) {
 
 void UpdateService::sendManifest(AsyncWebServerRequest *request) {
     // Non-blocking: Liefert Cache-Daten sofort und startet bei Bedarf einen Background-Fetch.
-    if (manifestCache_.isStale(kManifestCacheTtlMs) && !manifestFetchInProgress_) {
+    // ?refresh=1 (Knopf "Nach Updates suchen") fragt GitHub unabhaengig vom Cache neu ab, hoechstens alle 20 s.
+    const unsigned long nowMs = millis();
+    const bool forced = request->hasParam("refresh") && !manifestFetchInProgress_
+        && (lastForcedRefreshMs_ == 0 || nowMs - lastForcedRefreshMs_ >= kForcedRefreshMinGapMs)
+        && WiFi.status() == WL_CONNECTED;
+    if (forced) {
+        lastForcedRefreshMs_ = nowMs;
+    }
+    if ((forced || manifestCache_.isStale(kManifestCacheTtlMs)) && !manifestFetchInProgress_) {
         startBackgroundManifestFetch();
     }
 

@@ -176,10 +176,33 @@
     });
   }
 
-  async function loadManifest() {
+  let checkingUpdates = false;
+  let checkMessage = '';
+
+  // Knopf "Nach Updates suchen": GitHub sofort abfragen (statt auf den Zyklus zu warten) und auf das Ergebnis warten
+  async function checkForUpdates() {
+    if (checkingUpdates) return;
+    checkingUpdates = true;
+    checkMessage = '';
     try {
-      const response = await fetch('/api/update/manifest');
+      await loadManifest(true);
+      for (let i = 0; i < 20 && manifestFetching; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        await loadManifest();
+      }
+      checkMessage = manifestError ? '' : tr('update.checkDone');
+    } finally {
+      checkingUpdates = false;
+    }
+  }
+
+  let manifestFetching = false;
+
+  async function loadManifest(refresh = false) {
+    try {
+      const response = await fetch(refresh ? '/api/update/manifest?refresh=1' : '/api/update/manifest');
       const payload = await response.json();
+      manifestFetching = payload.fetching === true;
       if (!response.ok) {
         manifest = null;
         manifestError = payload.error || tr('update.manifestFailed');
@@ -662,6 +685,10 @@
     <button on:click={() => startRepoUpdate()} disabled={!repoStatus.hasUpdate || anyBusy}>
       {$t('update.repoStart')}
     </button>
+    <button class="secondary-button" on:click={checkForUpdates} disabled={checkingUpdates || anyBusy}>
+      {checkingUpdates ? $t('update.checking') : $t('update.checkNow')}
+    </button>
+    {#if checkMessage}<small class="check-note" role="status">{checkMessage}</small>{/if}
     {#if isRepoProgress('app') || isRepoProgress('full') || isRepoProgress('webui')}
       <div class="inline-progress">
         <div class="inline-progress-head">
@@ -1026,6 +1053,9 @@
   .button-group button {
     width: 100%;
   }
+
+.check-note { display: block; margin-top: 6px; color: var(--muted); }
+  .repo-status-badge ~ .secondary-button { margin-top: 8px; }
 
   .secondary-button {
     margin-top: 10px;

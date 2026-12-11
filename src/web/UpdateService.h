@@ -110,6 +110,7 @@ private:
     State state_;
     ManifestCache manifestCache_;
     volatile bool manifestFetchInProgress_ = false;
+    unsigned long lastForcedRefreshMs_ = 0;  // Abstand zwischen manuellen Abfragen (Knopf "Nach Updates suchen")
 
     std::unique_ptr<FlashSession> upload_;
     const AsyncWebServerRequest* uploadRequest_ = nullptr;  // Request, der den laufenden Upload gestartet hat
