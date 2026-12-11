@@ -195,7 +195,7 @@ Alle Endpunkte laufen auf Port 80.
 | `POST` | `/api/update/repo` | Repo-OTA aus GitHub Release starten |
 | `POST` | `/api/update/upload/app` | App-Datei (`...-app.bin`, signiert) lokal hochladen |
 | `POST` | `/api/update/upload/webui` | Web-UI-Datei (`...-web-ui.bin`, signiert) lokal hochladen |
-| `GET` | `/api/history` | Gespeicherte Historienpunkte lesen |
+| `GET` | `/api/history` | Gespeicherte Historienpunkte lesen (alle 15 min ein Punkt; ältere Punkte werden zusammengefasst: bis 7 Tage 15 min, bis 30 Tage 1 h, danach 6 h, bis 12 Monate) |
 | `DELETE` | `/api/history` | Gespeicherten Messverlauf löschen |
 | `GET` | `/api/export` | Konfiguration und Historie als Backup exportieren |
 | `POST` | `/api/import` | Konfiguration und Historie aus Backup importieren |
@@ -339,7 +339,7 @@ main.cpp
       │    └── FlashSession    → Schreiben + SHA-256 + Signaturprüfung, räumt bei Fehlern selbst auf
       ├── WebServerSetup       → WiFi-Erstkonfiguration im AP-Modus
       ├── SensorManager        → Ultraschall-/ToF-Messung, Median-Filter, Füllstandsberechnung
-      ├── HistoryManager       → Verlauf im NVS-Ringpuffer
+      ├── HistoryManager       → Verlauf im NVS (15-min-Punkte, ältere zusammengefasst, siehe HistoryCompaction)
       ├── ConfigStore          → NVS-Persistenz (ArduinoJson), zwischengespeichert
       ├── DebugLogger          → Serielle Logausgabe (nur Debug-Builds)
       └── NetworkWorker        → eigener FreeRTOS-Task: MqttManager (Verbindung, Discovery, Publish)

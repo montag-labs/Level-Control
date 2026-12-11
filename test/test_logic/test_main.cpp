@@ -11,6 +11,8 @@
 
 #include "Config.h"
 #include "ConfigRules.h"
+#include "HistoryBackup.h"
+#include "HistoryCompaction.h"
 #include "TofFallback.h"
 #include "WaterLevel.h"
 #include "MailEncoding.h"
@@ -109,10 +111,64 @@ void test_tof_fallback() {
     TEST_ASSERT_EQUAL_UINT16(0, TofFallback::median(two, 2));
 }
 
+void test_history_compaction() {
+    using HistoryCompaction::Point;
+    const uint32_t day = HistoryCompaction::kDaySec;
+    const uint32_t now = 1800000000UL;
+    Point p[16];
+    size_t n = 0;
+    p[n++] = {now - 400 * day, 70.0f};  // aelter als ein Jahr: faellt weg
+
+    const uint32_t t1 = (now - 60 * day) / 21600UL * 21600UL;  // 6-h-Zeitfenster, 6 Punkte im Stundenabstand
+    for (uint32_t k = 0; k < 6; k++) p[n++] = {t1 + k * 3600UL, 50.0f};
+
+    const uint32_t t0 = (now - 10 * day) / 3600UL * 3600UL;  // 1-h-Zeitfenster, 4 Punkte im Abstand von 15 min
+    for (uint32_t k = 0; k < 4; k++) p[n++] = {t0 + k * 900UL, 10.0f * static_cast<float>(k + 1)};
+
+    p[n++] = {now - 2 * day, 40.0f};  // juengere Punkte bleiben einzeln
+    p[n++] = {now - 900, 39.5f};
+
+    n = HistoryCompaction::compact(p, n, now);
+    TEST_ASSERT_EQUAL_INT(4, static_cast<int>(n));
+    TEST_ASSERT_EQUAL_UINT32(t1 + 9000UL, p[0].ts);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 50.0f, p[0].value);
+    TEST_ASSERT_EQUAL_UINT32(t0 + 1350UL, p[1].ts);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 25.0f, p[1].value);
+    TEST_ASSERT_EQUAL_UINT32(now - 2 * day, p[2].ts);
+    TEST_ASSERT_EQUAL_UINT32(now - 900, p[3].ts);
+
+    // Ein zweiter Durchlauf aendert nichts mehr
+    TEST_ASSERT_EQUAL_INT(4, static_cast<int>(HistoryCompaction::compact(p, n, now)));
+    TEST_ASSERT_EQUAL_UINT32(t0 + 1350UL, p[1].ts);
+
+    // Einen Tag spaeter ist alles noch in derselben Stufe
+    TEST_ASSERT_EQUAL_INT(4, static_cast<int>(HistoryCompaction::compact(p, n, now + day)));
+}
+void test_history_backup_parse() {
+    const char* body =
+        "{\"exportVersion\":1,\"exportedAt\":1,\"config\":{\"behaelterhoehe\":82},"
+        "\"history\":[{\"ts\":1767225600,\"v\":62.5},{ \"v\": 61.0 , \"ts\" : 1767247200 },{\"ts\":0,\"v\":5},{\"ts\":1767250000}]}";
+    HistoryCompaction::Point pts[8];
+    bool found = false;
+    const size_t n = HistoryBackup::parse(body, pts, 8, &found);
+    TEST_ASSERT_TRUE(found);
+    TEST_ASSERT_EQUAL_INT(3, static_cast<int>(n));  // ts 0 wird uebersprungen, fehlender Wert zaehlt als 0
+    TEST_ASSERT_EQUAL_UINT32(1767225600UL, pts[0].ts);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 62.5f, pts[0].value);
+    TEST_ASSERT_EQUAL_UINT32(1767247200UL, pts[1].ts);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 61.0f, pts[1].value);
+    TEST_ASSERT_EQUAL_UINT32(1767250000UL, pts[2].ts);
+
+    TEST_ASSERT_EQUAL_INT(2, static_cast<int>(HistoryBackup::parse(body, pts, 2, &found)));  // Obergrenze
+    HistoryBackup::parse("{\"exportVersion\":1}", pts, 8, &found);
+    TEST_ASSERT_FALSE(found);
+    TEST_ASSERT_EQUAL_INT(0, static_cast<int>(HistoryBackup::parse("{\"history\":[]}", pts, 8, &found)));
+    TEST_ASSERT_TRUE(found);
+}
 void test_water_level() {
-    const float water = WaterLevel::distanceMm(82.0f, 0.0f, 20.5f);
+    const float water = WaterLevel::distanceMm(82.0f, 20.5f);
     TEST_ASSERT_FLOAT_WITHIN(0.1f, 615.0f, water);
-    TEST_ASSERT_EQUAL_FLOAT(0.0f, WaterLevel::distanceMm(82.0f, 0.0f, 0.0f));  // nicht eingestellt
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, WaterLevel::distanceMm(82.0f, 0.0f));  // nicht eingestellt
     TEST_ASSERT_FALSE(WaterLevel::isReached(603.0f, water));                   // Salz ueber dem Wasser
     TEST_ASSERT_TRUE(WaterLevel::isReached(612.0f, water));
     TEST_ASSERT_TRUE(WaterLevel::isReached(660.0f, water));
@@ -121,9 +177,13 @@ void test_water_level() {
     TEST_ASSERT_FALSE(WaterLevel::isWeakWaterSample(2, 600, water));
     TEST_ASSERT_FALSE(WaterLevel::isWeakWaterSample(2, 700, water));
     TEST_ASSERT_FALSE(WaterLevel::isWeakWaterSample(4, 618, water));
-    TEST_ASSERT_FLOAT_WITHIN(0.1f, 26.2f, WaterLevel::refillPercent(20.0f, 82.0f, 20.5f));
-    TEST_ASSERT_EQUAL_FLOAT(40.0f, WaterLevel::refillPercent(40.0f, 82.0f, 20.5f));
-    TEST_ASSERT_EQUAL_FLOAT(20.0f, WaterLevel::refillPercent(20.0f, 82.0f, 0.0f));
+    TEST_ASSERT_FLOAT_WITHIN(0.1f, 26.2f, WaterLevel::refillPercent(20.0f, 82.0f, 0.0f, 20.5f));
+    TEST_ASSERT_EQUAL_FLOAT(40.0f, WaterLevel::refillPercent(40.0f, 82.0f, 0.0f, 20.5f));
+    TEST_ASSERT_EQUAL_FLOAT(20.0f, WaterLevel::refillPercent(20.0f, 82.0f, 0.0f, 0.0f));
+    // Offset verschiebt nur die Anzeige: Wasser bleibt bei gleichem Abstand, Anzeige und Schwelle wandern mit
+    TEST_ASSERT_FLOAT_WITHIN(0.1f, 610.0f, WaterLevel::distanceMm(82.0f, 21.0f));
+    TEST_ASSERT_FLOAT_WITHIN(0.1f, 41.0f, WaterLevel::displayLevelCm(20.0f, 21.0f));
+    TEST_ASSERT_FLOAT_WITHIN(0.1f, 51.2f, WaterLevel::refillPercent(20.0f, 82.0f, 20.0f, 21.0f));
 }
 
 void test_tof_roi_center_spad() {
@@ -501,6 +561,8 @@ int main() {
     RUN_TEST(test_tof_mode_and_timing_sanitized);
     RUN_TEST(test_tof_roi_center_spad);
     RUN_TEST(test_tof_fallback);
+    RUN_TEST(test_history_compaction);
+    RUN_TEST(test_history_backup_parse);
     RUN_TEST(test_water_level);
     RUN_TEST(test_sanitize_sensor_limits);
     RUN_TEST(test_sanitize_boundaries_are_inclusive);

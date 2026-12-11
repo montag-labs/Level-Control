@@ -114,7 +114,7 @@ void App::loop() {
 
     SensorLog::getInstance().tick();
 
-    // Level-Control-Verlauf alle 60 s prüfen; HistoryManager entscheidet intern ob 6h vergangen
+    // Level-Control-Verlauf alle 60 s prüfen; HistoryManager entscheidet intern ob 15 min vergangen
     if (lastHistoryCheck_ == 0 || now - lastHistoryCheck_ >= 60000UL) {
         lastHistoryCheck_ = now;
         if (SensorManager::getInstance().hasValidReading()) {

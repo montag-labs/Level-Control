@@ -128,7 +128,8 @@
         distanceCm = data.rohdistanz * 100;
       }
     } catch (_) { /* Hinweis folgt */ }
-    const level = Math.round((Number(height) + Number(offset) - distanceCm) * 10) / 10;
+    // Tatsaechliche Hoehe ueber dem Boden; der Offset verschiebt nur die Anzeige.
+    const level = Math.round((Number(height) - distanceCm) * 10) / 10;
     if (!(level > 0 && level < Number(height))) {
       showNotice('error', t('config.sensor.waterNoValue'));
       return;

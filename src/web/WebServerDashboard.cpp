@@ -12,6 +12,9 @@
 #include <vector>
 #include "ConfigStore.h"
 #include "DebugLogger.h"
+#include <memory>
+#include <new>
+#include "HistoryBackup.h"
 #include "HistoryManager.h"
 #include "MqttManager.h"
 #include "NtpTest.h"
@@ -28,7 +31,7 @@ constexpr uint32_t kRestartDelayMs = 2500;
 constexpr size_t kMaxConfigBodyBytes = 2048;
 constexpr size_t kMaxWifiBodyBytes = 4096;
 constexpr size_t kMaxMqttBodyBytes = 2048;
-constexpr size_t kMaxImportBodyBytes = 48 * 1024;
+constexpr size_t kMaxImportBodyBytes = 96 * 1024;  // Backup mit vollem Verlauf: rund 70 KB
 constexpr size_t kMaxAuthBodyBytes = 512;
 constexpr size_t kMinAdminPasswordLength = 8;
 
@@ -278,7 +281,7 @@ void WebServerDashboard::setupRoutes() {
             doc["tofDistanceMode"] = config.tofDistanceMode;
             doc["tofTimingBudgetMs"] = config.tofTimingBudgetMs;
             doc["waterLevelCm"] = config.waterLevelCm;
-            doc["refillPercent"] = WaterLevel::refillPercent(config.push.triggerPercent, config.behaelterhoehe, config.waterLevelCm);
+            doc["refillPercent"] = WaterLevel::refillPercent(config.push.triggerPercent, config.behaelterhoehe, config.offset, config.waterLevelCm);
             std::string json;
             serializeJson(doc, json);
             request->send(200, "application/json", json.c_str());
@@ -729,27 +732,29 @@ void WebServerDashboard::setupRoutes() {
         request->send(200, "application/json", json.c_str());
     });
 
-    // GET /api/history – liefert alle gespeicherten Level-Control-Verläufe als JSON-Array
+    // GET /api/history – liefert alle gespeicherten Level-Control-Verläufe als JSON-Array.
+    // In Stücken erzeugt: Das Array ist bis zu 70 KB groß und soll nie am Stück im Speicher stehen.
     server_.on("/api/history", HTTP_GET, [](AsyncWebServerRequest *request) {
-        const auto entries = HistoryManager::getInstance().getHistory();
-        AsyncResponseStream* resp = request->beginResponseStream("application/json");
-        resp->print('[');
-        bool first = true;
-        for (const auto& e : entries) {
-            if (!first) resp->print(',');
-            first = false;
-            char buf[40];
-            snprintf(buf, sizeof(buf), "{\"ts\":%lu,\"v\":%.1f}",
-                     static_cast<unsigned long>(e.timestamp), e.value);
-            resp->print(buf);
-        }
-        resp->print(']');
+        auto stream = std::make_shared<HistoryManager::JsonStream>("[", "]");
+        AsyncWebServerResponse* resp = request->beginChunkedResponse("application/json",
+            [stream](uint8_t* buffer, size_t maxLen, size_t) -> size_t {
+                return stream->read(buffer, maxLen);
+            });
         request->send(resp);
     });
 
-    // DELETE /api/history – löscht alle gespeicherten Verlaufsdaten
+    // DELETE /api/history – löscht alle gespeicherten Verlaufsdaten; mit ?ts=<Unix-Sekunden> nur diesen einen Punkt
     server_.on("/api/history", HTTP_DELETE, [this](AsyncWebServerRequest *request) {
         if (!requireAdmin(request)) return;
+        if (request->hasParam("ts")) {
+            const unsigned long ts = strtoul(request->getParam("ts")->value().c_str(), nullptr, 10);
+            if (ts == 0 || !HistoryManager::getInstance().removeByTimestamp(static_cast<uint32_t>(ts))) {
+                request->send(404, "application/json", "{\"error\":\"history_point_not_found\"}");
+                return;
+            }
+            request->send(204);
+            return;
+        }
         HistoryManager::getInstance().clear();
         request->send(204);
     });
@@ -763,7 +768,6 @@ void WebServerDashboard::setupRoutes() {
             return;
         }
 
-        const auto entries = HistoryManager::getInstance().getHistory();
         const time_t t = time(nullptr);
         struct tm* tmInfo = localtime(&t);
         char filename[64];
@@ -822,23 +826,17 @@ void WebServerDashboard::setupRoutes() {
         std::string cfgJson;
         serializeJson(cfgDoc, cfgJson);
 
-        AsyncResponseStream* resp = request->beginResponseStream("application/json");
+        char head[96];
+        snprintf(head, sizeof(head), "{\"exportVersion\":1,\"exportedAt\":%lu,\"config\":",
+            static_cast<unsigned long>(t));
+        auto stream = std::make_shared<HistoryManager::JsonStream>(
+            std::string(head) + cfgJson + ",\"history\":[", "]}");
+        AsyncWebServerResponse* resp = request->beginChunkedResponse("application/json",
+            [stream](uint8_t* buffer, size_t maxLen, size_t) -> size_t {
+                return stream->read(buffer, maxLen);
+            });
         resp->addHeader("Content-Disposition",
             String("attachment; filename=\"") + filename + "\"");
-        resp->printf("{\"exportVersion\":1,\"exportedAt\":%lu,\"config\":",
-            static_cast<unsigned long>(t));
-        resp->print(cfgJson.c_str());
-        resp->print(",\"history\":[");
-        bool firstEntry = true;
-        for (const auto& e : entries) {
-            if (!firstEntry) resp->print(',');
-            firstEntry = false;
-            char buf[40];
-            snprintf(buf, sizeof(buf), "{\"ts\":%lu,\"v\":%.1f}",
-                static_cast<unsigned long>(e.timestamp), e.value);
-            resp->print(buf);
-        }
-        resp->print("]}");
         request->send(resp);
     });
 
@@ -850,8 +848,12 @@ void WebServerDashboard::setupRoutes() {
                                        "{\"error\":\"import_payload_too_large\"}");
         if (body == nullptr) return;
 
+        // Der Verlauf (bis 70 KB) wird getrennt gelesen und gehoert nicht ins JSON-Dokument.
+        JsonDocument filter;
+        filter["exportVersion"] = true;
+        filter["config"] = true;
         JsonDocument doc;
-        if (deserializeJson(doc, body, total) != DeserializationError::Ok) {
+        if (deserializeJson(doc, body, total, DeserializationOption::Filter(filter)) != DeserializationError::Ok) {
             request->send(400, "application/json", "{\"error\":\"invalid_json\"}");
             return;
         }
@@ -926,15 +928,13 @@ void WebServerDashboard::setupRoutes() {
             }
         }
 
-        if (doc["history"].is<JsonArrayConst>()) {
-            const JsonArrayConst arr = doc["history"];
-            std::vector<HistoryEntry> entries;
-            entries.reserve(std::min(arr.size(), static_cast<size_t>(HistoryManager::kCapacity)));
-            for (JsonVariantConst item : arr) {
-                const uint32_t ts = item["ts"] | 0U;
-                if (ts > 0) entries.push_back({ts, item["v"] | 0.0f});
-            }
-            HistoryManager::getInstance().restore(entries);
+        std::unique_ptr<HistoryCompaction::Point[]> backupPoints(new (std::nothrow) HistoryCompaction::Point[HistoryManager::kCapacity]);
+        bool hasHistory = false;
+        const size_t backupCount = backupPoints
+            ? HistoryBackup::parse(body, backupPoints.get(), HistoryManager::kCapacity, &hasHistory)
+            : 0;
+        if (hasHistory) {
+            HistoryManager::getInstance().restore(backupPoints.get(), backupCount);
             historyRestored = true;
         }
 

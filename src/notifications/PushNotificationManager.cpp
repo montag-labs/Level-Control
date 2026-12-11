@@ -344,7 +344,7 @@ void PushNotificationManager::process(float levelPercent, float levelCm, float r
 
     // Nie unterhalb der Wasserebene: dort wuerde die Schwelle nie erreicht.
     const bool isBelowThreshold = levelPercent
-        <= WaterLevel::refillPercent(config.push.triggerPercent, config.behaelterhoehe, config.waterLevelCm);
+        <= WaterLevel::refillPercent(config.push.triggerPercent, config.behaelterhoehe, config.offset, config.waterLevelCm);
     if (!isBelowThreshold) {
         wasBelowThreshold_ = false;
         return;

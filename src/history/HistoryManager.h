@@ -1,8 +1,13 @@
 #ifndef HISTORY_MANAGER_H
 #define HISTORY_MANAGER_H
 
+#include <cstddef>
 #include <cstdint>
+#include <mutex>
+#include <string>
 #include <vector>
+
+#include "HistoryCompaction.h"
 
 struct HistoryEntry {
     uint32_t timestamp; ///< Unix-Zeit in Sekunden
@@ -14,82 +19,123 @@ struct HistoryEntry {
  *
  * Historie liegt in einem separaten NVS-Namespace und bleibt damit bei
  * Firmware- und LittleFS-Uploads erhalten. Falls alte Daten noch als
- * /history.bin in LittleFS liegen, werden diese beim Start einmalig migriert.
+ * /history.bin in LittleFS oder als Ringpuffer ("ring") in NVS liegen, werden diese beim Start einmalig migriert.
  *
- * Kapazität : 1460 Einträge (4/Tag × 365 Tage = 12 Monate)
- * Intervall : mindestens 6 Stunden zwischen zwei Datenpunkten
- * Retention : Einträge älter als 365 Tage werden automatisch verworfen
+ * Aufloesung : alle 15 Minuten ein Punkt; je aelter, desto mehr Punkte werden zu einem Mittelwert
+ *              zusammengefasst (bis 7 Tage 15 min, bis 30 Tage 1 h, danach 6 h; siehe HistoryCompaction.h)
+ * Retention  : Eintraege aelter als 365 Tage werden automatisch verworfen
+ * Kapazitaet : rund 2600 Punkte im unguenstigsten Fall (21 KB)
  */
 class HistoryManager {
 public:
     static HistoryManager& getInstance();
 
     /**
-     * LittleFS ist nur noch für Legacy-Migration relevant.
-     * Für neue Daten wird ausschließlich NVS genutzt.
+     * LittleFS ist nur noch fuer Legacy-Migration relevant.
+     * Fuer neue Daten wird ausschliesslich NVS genutzt.
      */
     void init();
 
     /**
-     * Fügt einen Messwert hinzu, falls:
-     *  - NTP-Zeit gültig (> Jahr 2001)
-     *  - seit dem letzten gespeicherten Punkt ≥ 6 Stunden vergangen
+     * Fuegt einen Messwert hinzu, falls:
+     *  - NTP-Zeit gueltig (> Jahr 2001)
+     *  - seit dem letzten gespeicherten Punkt >= 15 Minuten vergangen
      */
     void addSample(float value);
 
-    /** Gibt alle gespeicherten Einträge in chronologischer Reihenfolge zurück. */
+    /** Gibt alle gespeicherten Eintraege in chronologischer Reihenfolge zurueck (Kopie, nur fuer Tests und Import). */
     std::vector<HistoryEntry> getHistory() const;
 
-    /** Löscht alle Daten (RAM + NVS). */
+    /** Anzahl gespeicherter Eintraege. */
+    size_t size() const;
+
+    /** Eintrag Nummer index (chronologisch); false, wenn es ihn nicht gibt. */
+    bool entryAt(size_t index, HistoryEntry& out) const;
+
+    /** Loescht alle Daten (RAM + NVS). */
     void clear();
 
-    /** Ersetzt alle gespeicherten Einträge durch die übergebenen (für Import). */
-    void restore(const std::vector<HistoryEntry>& entries);
+    /** Entfernt den Eintrag mit genau diesem Zeitstempel (zum Beispiel eine Fehlmessung); false, wenn es ihn nicht gibt. */
+    bool removeByTimestamp(uint32_t timestamp);
 
-    /** Gibt true zurück, wenn die Systemzeit gültig (NTP synchronisiert) ist. */
+    /** Ersetzt alle gespeicherten Eintraege durch die uebergebenen (fuer Import). Sortiert entries in place. */
+    void restore(HistoryCompaction::Point* entries, size_t count);
+
+    /** Gibt true zurueck, wenn die Systemzeit gueltig (NTP synchronisiert) ist. */
     static bool isTimeValid();
 
-    static constexpr uint16_t kCapacity         = 1460;
-    static constexpr uint32_t kSampleIntervalSec = 6UL * 3600UL;   ///< 6 Stunden
-    static constexpr uint32_t kRetentionSec      = 365UL * 24UL * 3600UL; ///< 12 Monate
+    /**
+     * Schreibt den Verlauf stueckweise als JSON-Array ([{"ts":...,"v":...},...]) in vorgegebene Puffer, damit auch
+     * 2600 Eintraege (rund 70 KB) nie am Stueck im Speicher stehen. head/tail umschliessen das Array
+     * (zum Beispiel "[" und "]"). Fuer beginChunkedResponse gedacht.
+     */
+    class JsonStream {
+    public:
+        JsonStream(std::string head, std::string tail);
+        /** Fuellt buffer mit bis zu maxLen Bytes; 0 = fertig. */
+        size_t read(uint8_t* buffer, size_t maxLen);
+
+    private:
+        std::string head_;
+        std::string tail_;
+        char piece_[48] = {};
+        size_t pieceLen_ = 0;
+        size_t piecePos_ = 0;
+        size_t next_ = 0;
+        enum class Stage { Head, Entries, Tail, Done } stage_ = Stage::Head;
+        size_t headPos_ = 0;
+        size_t tailPos_ = 0;
+    };
+
+    static constexpr uint16_t kCapacity          = 2700;
+    static constexpr uint32_t kSampleIntervalSec = 15UL * 60UL;   ///< 15 Minuten
+    static constexpr uint32_t kRetentionSec      = HistoryCompaction::kRetentionSec; ///< 12 Monate
 
 private:
     HistoryManager() = default;
 
-    struct Record {
-        uint32_t ts;
-        float    value;
-    };
+    using Record = HistoryCompaction::Point;
 
+    // Altes Format (Ringpuffer mit 1460 Eintraegen), nur noch zum Einlesen.
+    static constexpr uint16_t kLegacyCapacity = 1460;
+    struct LegacyData {
+        uint32_t magic;
+        uint16_t head;
+        uint16_t count;
+        Record records[kLegacyCapacity];
+    };
     struct FileHeader {
         uint32_t magic;
         uint16_t head;
         uint16_t count;
     };
 
-    struct PersistedData {
+    // Neues Format: Kopf, danach nur die belegten Eintraege. Wird ohne Zwischenkopie gelesen und geschrieben.
+    struct Persisted {
         uint32_t magic;
-        uint16_t head;
         uint16_t count;
+        uint16_t reserved;
         Record records[kCapacity];
     };
 
-    static constexpr uint32_t kMagic    = 0x53414C54UL; // 'SALT'
+    static constexpr uint32_t kMagic    = 0x53414C54UL; // 'SALT' (altes Format)
+    static constexpr uint32_t kMagic2   = 0x53414C32UL; // 'SAL2'
     static constexpr const char* kLegacyPath = "/history.bin";
     static constexpr const char* kNvsNamespace = "history";
     static constexpr const char* kNvsPartitionLabel = "histnvs";
-    static constexpr const char* kNvsKey = "ring";
+    static constexpr const char* kNvsKey = "ring2";
+    static constexpr const char* kNvsLegacyKey = "ring";
 
-    bool   initialized_ = false;
-    uint16_t head_  = 0; ///< Index des ältesten Eintrags
-    uint16_t count_ = 0; ///< Anzahl gültiger Einträge
-    Record   records_[kCapacity];
+    bool initialized_ = false;
+    mutable std::mutex mutex_;
+    Persisted data_ = {};
 
     bool loadFromNvs();
-    void saveToNvs() const;
+    bool loadLegacyRing();
     bool loadLegacyFile();
-    void pruneOld(uint32_t now);
+    void importLegacy(const Record* ring, uint16_t head, uint16_t count);
+    bool saveToNvs();
+    void compactLocked(uint32_t now);
 };
 
 #endif // HISTORY_MANAGER_H
-

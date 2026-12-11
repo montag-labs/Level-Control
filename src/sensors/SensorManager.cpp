@@ -235,9 +235,9 @@ void SensorManager::updateLevel(float measuredDistanceCm) {
     distanceCm_ = std::min(std::max((behaelterhoehe_ + offset_) - measuredDistanceCm, 0.0f), behaelterhoehe_);
     // Ab der Wasserebene ist nur noch bekannt: Salz bis zum Wasser verbraucht.
     waterReached_ = WaterLevel::isReached(measuredDistanceCm * 10.0f,
-                                          WaterLevel::distanceMm(behaelterhoehe_, offset_, waterLevelCm_));
+                                          WaterLevel::distanceMm(behaelterhoehe_, waterLevelCm_));
     if (waterReached_) {
-        distanceCm_ = waterLevelCm_;
+        distanceCm_ = std::min(std::max(WaterLevel::displayLevelCm(offset_, waterLevelCm_), 0.0f), behaelterhoehe_);
     }
     distancePercent_ = behaelterhoehe_ > 0.0f
         ? std::min((distanceCm_ / behaelterhoehe_) * 100.0f, 100.0f)
@@ -345,7 +345,7 @@ void SensorManager::measureVl53l1x() {
     uint16_t fallbackMm = 0;
     bool weakWater = false;
     if (validCount == 0) {
-        const float waterMm = WaterLevel::distanceMm(behaelterhoehe_, offset_, waterLevelCm_);
+        const float waterMm = WaterLevel::distanceMm(behaelterhoehe_, waterLevelCm_);
         uint16_t waterSamples[kTofSampleCount];
         uint16_t weakMm[kTofSampleCount];
         int waterCount = 0;
@@ -389,7 +389,7 @@ void SensorManager::measureVl53l1x() {
         lastGoodMm_ = static_cast<uint16_t>(dist_mm);
     }
     const bool water = weakWater
-        || WaterLevel::isReached(dist_mm, WaterLevel::distanceMm(behaelterhoehe_, offset_, waterLevelCm_));
+        || WaterLevel::isReached(dist_mm, WaterLevel::distanceMm(behaelterhoehe_, waterLevelCm_));
     SensorLog::getInstance().addCycle(true, fallback && !water, dist_mm, tofRoiSize_, tofRoiShift_, tofDistanceMode_,
                                       tofTimingBudgetMs_, water);
 

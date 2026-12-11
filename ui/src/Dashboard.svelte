@@ -11,6 +11,8 @@
   export let lang = 'de';
 
   const PERIOD_OPTIONS = [
+    { id: '1d', label: '1 T', days: 1 },
+    { id: '1w', label: '1 W', days: 7 },
     { id: '1m', label: '1 M', months: 1 },
     { id: '3m', label: '3 M', months: 3 },
     { id: '6m', label: '6 M', months: 6 },
@@ -18,11 +20,15 @@
   ];
 
   const DAY_MS = 86400000;
+  // Nachfüllung = Sprung nach oben um mehr als so viele Prozentpunkte zwischen zwei Punkten (ein 25-kg-Sack hebt rund 18)
+  const REFILL_JUMP = 12;
   const CHART_HEIGHT = 250;
   const Y_GRID = [0, 25, 50, 75, 100];
 
   let activePeriod = '3m';
   let showResetConfirm = false;
+  let selected = null;  // im Diagramm angetippter Punkt (zum Löschen einer Fehlmessung)
+  let showDeleteConfirm = false;
   let history = [];  // { ts: Unix-ms, value: Prozent }, aufsteigend nach Zeit
   let chartWidth = 0;
   let hover = null;  // { point, x, y } unter dem Mauszeiger
@@ -42,6 +48,28 @@
     } catch (_) {
       history = [];
     }
+  }
+
+  async function deleteSelectedPoint() {
+    const point = selected;
+    showDeleteConfirm = false;
+    if (!point) return;
+    try {
+      const response = await adminFetch(`/api/history?ts=${Math.round(point.ts / 1000)}`, { method: 'DELETE' });
+      if (!response.ok) {
+        throw new Error(t('dashboard.pointDeleteFailed'));
+      }
+      history = history.filter((entry) => entry.ts !== point.ts);
+      selected = null;
+    } catch (error) {
+      showNotice('error', error?.message || t('dashboard.pointDeleteFailed'));
+    }
+  }
+
+  function onChartDown(event) {
+    onChartMove(event);
+    selected = hover ? hover.point : null;
+    showDeleteConfirm = false;
   }
 
   async function resetHistory() {
@@ -64,14 +92,14 @@
     return days > 0 ? `${days} d ${hours} h` : `${hours} h ${minutes} m`;
   }
 
-  // Verbrauch aus den letzten 21 Tagen seit der letzten Nachfüllung (Sprung > 40 Prozentpunkte) -> Tage bis zur Schwelle.
+  // Verbrauch aus den letzten 21 Tagen seit der letzten Nachfüllung (Sprung > REFILL_JUMP) -> Tage bis zur Schwelle.
   function computeReach(points, percent, threshold) {
     if (points.length < 2 || !Number.isFinite(percent)) return null;
     const end = points[points.length - 1];
     let first = end;
     for (let i = points.length - 2; i >= 0; i--) {
       if (points[i].ts < end.ts - 21 * DAY_MS) break;
-      if (points[i + 1].value - points[i].value > 40) break;
+      if (points[i + 1].value - points[i].value > REFILL_JUMP) break;
       first = points[i];
     }
     const spanDays = (end.ts - first.ts) / DAY_MS;
@@ -83,6 +111,19 @@
 
   function buildTicks(periodId, start, end, isCompact, loc) {
     const ticks = [];
+    if (periodId === '1d') {
+      const fmt = new Intl.DateTimeFormat(loc, { hour: '2-digit', minute: '2-digit' });
+      const stepMs = (isCompact ? 6 : 4) * 3600000;
+      for (let t0 = Math.ceil(start / stepMs) * stepMs; t0 <= end; t0 += stepMs) ticks.push({ t: t0, label: fmt.format(t0) });
+      return ticks;
+    }
+    if (periodId === '1w') {
+      const fmt = new Intl.DateTimeFormat(loc, { day: '2-digit', month: '2-digit' });
+      const d0 = new Date(start);
+      d0.setHours(24, 0, 0, 0);
+      for (let t0 = d0.getTime(); t0 <= end; t0 += DAY_MS) ticks.push({ t: t0, label: fmt.format(t0) });
+      return ticks;
+    }
     if (periodId === '1m') {
       const fmt = new Intl.DateTimeFormat(loc, { day: '2-digit', month: '2-digit' });
       for (let t0 = start; t0 <= end; t0 += 7 * DAY_MS) ticks.push({ t: t0, label: fmt.format(t0) });
@@ -196,9 +237,10 @@
   // Diagramm: Zeitachse von heute zurück, Prozentachse fest 0..100
   $: chartEnd = Math.floor(nowMs / 60000) * 60000;
   $: chartStart = (() => {
-    const option = PERIOD_OPTIONS.find((entry) => entry.id === activePeriod) || PERIOD_OPTIONS[1];
+    const option = PERIOD_OPTIONS.find((entry) => entry.id === activePeriod) || PERIOD_OPTIONS[3];
     const d = new Date(chartEnd);
-    d.setMonth(d.getMonth() - option.months);
+    if (option.days) d.setDate(d.getDate() - option.days);
+    else d.setMonth(d.getMonth() - option.months);
     return d.getTime();
   })();
   $: points = history.filter((entry) => entry.ts >= chartStart);
@@ -210,13 +252,12 @@
   $: areaPath = points.length > 0
     ? `${linePath}L${xOf(points[points.length - 1].ts).toFixed(1)} ${yOf(0)}L${xOf(points[0].ts).toFixed(1)} ${yOf(0)}Z`
     : '';
-  // Nachfüllung = Sprung nach oben um mehr als 40 Prozentpunkte zwischen zwei Messpunkten
-  $: refills = points.filter((p, i) => i > 0 && p.value - points[i - 1].value > 40);
+  $: refills = points.filter((p, i) => i > 0 && p.value - points[i - 1].value > REFILL_JUMP);
   $: latestPoint = points[points.length - 1] || null;
   $: oldestPoint = history[0] || null;
   $: xTicks = buildTicks(activePeriod, chartStart, chartEnd, isCompactChart, locale);
   $: tipLeft = hover ? Math.max(70, Math.min(chartWidth - 70, hover.x)) : 0;
-  $: activePeriod, (hover = null);
+  $: activePeriod, (hover = null, selected = null, showDeleteConfirm = false);
 </script>
 
 <div class="dash tone-{tone}" class:refreshing={sensorState === 'refreshing'}>
@@ -317,6 +358,9 @@
             <circle class="halo" cx={xOf(latestPoint.ts)} cy={yOf(latestPoint.value)} r="9" />
             <circle class="dot-end" cx={xOf(latestPoint.ts)} cy={yOf(latestPoint.value)} r="5" />
           {/if}
+          {#if selected && selected.ts >= chartStart}
+            <circle class="dot-selected" cx={xOf(selected.ts)} cy={yOf(selected.value)} r="8" />
+          {/if}
           {#if hover}
             <line class="cross" x1={hover.x} x2={hover.x} y1={pad.t} y2={CHART_HEIGHT - pad.b} />
             <circle class="dot-end" cx={hover.x} cy={hover.y} r="4.5" />
@@ -329,7 +373,7 @@
             width={Math.max(chartWidth - pad.l - pad.r, 0)}
             height={CHART_HEIGHT - pad.t - pad.b}
             on:pointermove={onChartMove}
-            on:pointerdown={onChartMove}
+            on:pointerdown={onChartDown}
             on:pointerleave={() => (hover = null)}
           />
         </svg>
@@ -340,6 +384,27 @@
         {/if}
       {/if}
     </div>
+
+    {#if selected}
+      <div class="point-bar">
+        <span>{t('dashboard.selectedPoint', { when: dateTimeFmt.format(selected.ts), value: nf1.format(selected.value) })}</span>
+        <div class="point-actions">
+          <button class="btn-cancel" on:click={() => { selected = null; showDeleteConfirm = false; }}>{t('dashboard.deselectPoint')}</button>
+          <button class="btn-danger" on:click={() => (showDeleteConfirm = true)}>{t('dashboard.deletePoint')}</button>
+        </div>
+      </div>
+      {#if showDeleteConfirm}
+        <div class="reset-confirm" role="alert">
+          <p>{t('dashboard.deletePointConfirm')}</p>
+          <div class="reset-confirm-actions">
+            <button class="btn-cancel" on:click={() => (showDeleteConfirm = false)}>{t('dashboard.cancel')}</button>
+            <button class="btn-danger" on:click={deleteSelectedPoint}>{t('dashboard.deletePointYes')}</button>
+          </div>
+        </div>
+      {/if}
+    {:else if points.length > 0}
+      <p class="point-hint">{t('dashboard.pointHint')}</p>
+    {/if}
 
     <div class="chart-meta">
       <span>{t('dashboard.recordStart')} <b>{oldestPoint ? dateFmt.format(oldestPoint.ts) : t('dashboard.noHistory')}</b></span>
@@ -665,6 +730,10 @@
     font-variant-numeric: tabular-nums;
   }
 
+  .dot-selected { fill: none; stroke: var(--bad, #c0392b); stroke-width: 2.5; }
+  .point-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-top: 10px; font-size: 0.9rem; }
+  .point-actions { display: flex; gap: 8px; }
+  .point-hint { margin: 8px 0 0; font-size: 0.8rem; color: var(--muted, #6b7a80); }
   .chart-meta {
     display: flex;
     flex-wrap: wrap;
