@@ -3,6 +3,26 @@
 Für jede Version gibt es einen Abschnitt `## <version>`. `scripts/prepare-release.js` übernimmt ihn in die
 GitHub-Release-Notes und bricht ab, wenn der Abschnitt fehlt oder leer ist.
 
+## 1.6.1
+
+### Fehlerbehebung
+- Absturz behoben: Das Gerät startete etwa alle 5 bis 7 Stunden neu. Ursache war der Abruf der Release-Informationen von GitHub (alle 5 Minuten): Die rund 14 KB große Antwort wurde im Speicher doppelt angelegt, dafür fehlte nach einigen Stunden ein zusammenhängender Speicherblock. Die Antwort wird jetzt direkt beim Empfang ausgewertet.
+- Im Hintergrund (MQTT-Status) fragt das Gerät nur noch alle 6 Stunden nach einer neuen Version, nach einem Fehlschlag nach 15 Minuten. Eine neue Version erscheint dort dadurch bis zu 6 Stunden später. Die Update-Seite der Web-UI fragt weiterhin bei Bedarf (höchstens alle 5 Minuten).
+
+### Sensor (VL53L1X)
+- Neu: Wasserebene (Admin → Sensor, in cm ab Behälterboden oder per Knopf „Aktuellen Messwert übernehmen“). Ist das Salz bis zum Wasser verbraucht, misst der Laser nur noch schwach (Status 2). Solche Werte an der Wasserebene gelten jetzt als „Wasserstand erreicht“ statt als Sensorfehler, auch direkt nach einem Neustart. Das Dashboard zeigt dann einen Hinweis zum Nachfüllen, MQTT meldet den Status `water_level`.
+- Die Nachfüllschwelle der Push-Nachricht liegt nie unterhalb der Wasserebene (mindestens 1 cm darüber).
+- Ersatzwert bei schwachem Signal: Hat ein Messzyklus keine gültige Einzelmessung, aber mindestens drei Werte mit Status 2 im Bereich ±25 mm um den letzten gültigen Messwert, wird deren Median verwendet.
+- Neue Test-Optionen in der Sensor-Konfiguration: Sichtfeld verschieben (Mitte oder vier Seiten), Distanzmodus (kurz, mittel, lang) und Messdauer je Einzelmessung (100 oder 200 ms, Standard bleibt 100 ms). Gedacht für die Suche nach der besten Einstellung bei schwachem Signal.
+
+### Aufzeichnung
+- Das Gerät zeichnet die Lasermessung alle 5 Minuten als CSV auf (`/sensorlog.csv`, ältere Daten in `/sensorlog-alt.csv`): Zeitraum, Messwerte, Signalstärke, Fremdlicht, Ersatzwerte, Wasserebene und freier Speicher. Firmware-Updates erhalten die Dateien, ein Web-UI-Upload löscht sie.
+- Nach einem Absturz steht in der Zeile „Neustart“ zusätzlich die Absturzstelle (Task, Register, Fehlermeldung, Code-Adressen vom Stack). Sie lässt sich mit `addr2line` und der `firmware.elf` desselben Builds auflösen.
+
+### Web-UI
+- Ist die Seite im Hintergrund, erscheint beim Zurückkehren „Rufe aktuellen Wert ab …“ statt kurz „Sensorfehler“ oder „Veraltet“.
+- Die Fehler- und Hinweistexte sind auf Deutsch und Englisch ergänzt.
+
 ## 1.6.0
 
 ### Hardware
