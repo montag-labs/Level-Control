@@ -191,6 +191,12 @@
   $: refillThreshold = Number.isFinite(data?.refillPercent) ? Math.round(data.refillPercent * 10) / 10 : 20;
   $: currentPercent = Number.isFinite(data?.salzstandPercent) ? data.salzstandPercent : 0;
   $: tankPercent = Math.min(100, Math.max(0, currentPercent));
+  // Oberer Offset: oben im Behälter eine nicht befüllte Zone, darunter der Messbereich 0–100 %
+  $: offsetCm = Math.max(0, Number(data?.offset) || 0);
+  $: offsetPct = data?.behaelterhoehe > 0 ? Math.min(60, (offsetCm / data.behaelterhoehe) * 100) : 0;
+  $: usablePct = 100 - offsetPct;
+  $: saltHeight = (tankPercent * usablePct) / 100;
+  $: thresholdHeight = (Math.min(100, refillThreshold) * usablePct) / 100;
   $: sensorState = refreshing
     ? 'refreshing'
     : !wsConnected
@@ -270,16 +276,19 @@
 
   <section class="card hero">
     <div class="tank-wrap gauge">
-      <div class="tank" aria-hidden="true" style="--p: {tankPercent}; --thr: {refillThreshold}">
+      <div class="tank" aria-hidden="true" style="--h: {saltHeight}; --thr: {thresholdHeight}; --off: {offsetPct}">
+        {#if offsetPct > 0}
+          <div class="offset-zone"><span>{t('dashboard.offsetZone', { cm: nf1.format(offsetCm) })}</span></div>
+        {/if}
         <i class="sensor"></i>
         <div class="beam"><span>{nf2.format(data.rohdistanz)} m</span></div>
         <div class="salt"></div>
         <div class="threshold"></div>
       </div>
       <div class="scale" aria-hidden="true">
-        <span style="bottom:100%">100 %</span>
-        <span style="bottom:50%">50 %</span>
-        <span class="warn" style="bottom:{refillThreshold}%">{Math.round(refillThreshold)} %</span>
+        <span style="bottom:{usablePct}%">100 %</span>
+        <span style="bottom:{usablePct / 2}%">50 %</span>
+        <span class="warn" style="bottom:{thresholdHeight}%">{Math.round(refillThreshold)} %</span>
         <span style="bottom:0">0 %</span>
       </div>
     </div>
@@ -287,7 +296,7 @@
     <div class="hero-text">
       <p class="state"><span class="dot"></span>{sensorStateLabel}</p>
       <p class="big val">{pctInt}<small>{decimalSeparator}{pctDec}</small><u>%</u></p>
-      <p class="sub val">{t('dashboard.tankSummary', { cm: nf1.format(data.salzstandCm), height: data.behaelterhoehe })}</p>
+      <p class="sub val">{t('dashboard.tankSummary', { cm: nf1.format(data.salzstandCm), height: Math.max(data.behaelterhoehe - (data.offset || 0), 1) })}</p>
       {#if lastUpdateAgeSec !== null}
         <p class="last-update">{t('dashboard.lastMeasurement', { ago: agoLabel(lastUpdateAgeSec) })}</p>
       {/if}
@@ -512,11 +521,37 @@
     left: 0;
     right: 0;
     bottom: 0;
-    height: calc(var(--p) * 1%);
+    height: calc(var(--h) * 1%);
     transition: height 0.9s cubic-bezier(0.3, 0.7, 0.2, 1);
     background: var(--salt);
     border-top: 2px solid var(--salt-dots);
     box-sizing: border-box;
+  }
+
+  .offset-zone {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: calc(var(--off) * 1%);
+    background: repeating-linear-gradient(135deg, transparent 0 5px, var(--tank-line) 5px 6px);
+    opacity: 0.55;
+    border-bottom: 1.5px solid var(--tank-line);
+    box-sizing: border-box;
+    z-index: 0;
+  }
+
+  .offset-zone span {
+    position: absolute;
+    right: 5px;
+    bottom: 3px;
+    padding: 0 4px;
+    border-radius: 4px;
+    background: var(--surface-2);
+    color: var(--muted);
+    font-size: 0.7rem;
+    font-weight: 700;
+    white-space: nowrap;
   }
 
   .sensor {
@@ -535,7 +570,7 @@
     position: absolute;
     left: 50%;
     top: 8px;
-    height: max(0px, calc((100 - var(--p)) * 1% - 8px));
+    height: max(0px, calc((100 - var(--h)) * 1% - 8px));
     border-left: 1.5px dotted var(--accent);
     z-index: 1;
     transition: height 0.9s cubic-bezier(0.3, 0.7, 0.2, 1);

@@ -10,7 +10,7 @@
 
   let { data = {}, lang = 'de', onDirtyStateChange = () => {} } = $props();
   // entspricht WaterLevel::refillPercent in der Firmware
-  const waterPercent = $derived(data.waterLevelCm > 0 && data.behaelterhoehe > 0 ? Math.min(100, (data.waterLevelCm + (data.offset || 0) + 1) / data.behaelterhoehe * 100) : 0);
+  const waterPercent = $derived(data.waterLevelCm > 0 && data.behaelterhoehe > 0 ? Math.min(100, (data.waterLevelCm + 1) / Math.max(data.behaelterhoehe - (data.offset || 0), 1) * 100) : 0);
   const t = $derived(createTranslator(lang));
 
   // Standardtexte der E-Mail (Inhalt der Nachricht, unabhängig von der UI-Sprache)

@@ -12,7 +12,7 @@ constexpr float kWeakBelowMm = 60.0f;    // schwache Werte weiter unterhalb sind
 constexpr float kRefillMarginCm = 1.0f;  // Nachfuellschwelle mindestens so weit ueber dem Wasser
 
 // Abstand Sensor -> Wasserebene. waterCm ist die tatsaechliche Hoehe ueber dem Behaelterboden, 0 = nicht eingestellt
-// (Rueckgabe 0). Der Offset gehoert nicht dazu: Er verschiebt nur die Fuellstandsanzeige.
+// (Rueckgabe 0). Der Offset gehoert nicht dazu: Er verkuerzt nur die nutzbare Hoehe fuer die Prozentanzeige.
 inline float distanceMm(float heightCm, float waterCm) {
     if (!(waterCm > 0.0f) || waterCm >= heightCm) {
         return 0.0f;
@@ -20,9 +20,10 @@ inline float distanceMm(float heightCm, float waterCm) {
     return (heightCm - waterCm) * 10.0f;
 }
 
-// Fuellstand in der Anzeige (Hoehe + Offset - Abstand), wenn die Wasserebene erreicht ist.
-inline float displayLevelCm(float offsetCm, float waterCm) {
-    return waterCm + offsetCm;
+// Nutzbare Hoehe: Der obere Offset ist der Teil unter der Oberkante, der nie befuellt wird (voll = 100 %).
+inline float usableHeightCm(float heightCm, float offsetCm) {
+    const float usable = heightCm - offsetCm;
+    return usable > 1.0f ? usable : heightCm;
 }
 
 inline bool isReached(float measuredMm, float waterDistanceMm) {
@@ -40,7 +41,7 @@ inline float refillPercent(float configuredPercent, float heightCm, float offset
     if (!(waterCm > 0.0f) || !(heightCm > 0.0f) || waterCm >= heightCm) {
         return configuredPercent;
     }
-    const float waterPercent = (displayLevelCm(offsetCm, waterCm) + kRefillMarginCm) / heightCm * 100.0f;
+    const float waterPercent = (waterCm + kRefillMarginCm) / usableHeightCm(heightCm, offsetCm) * 100.0f;
     const float percent = waterPercent > configuredPercent ? waterPercent : configuredPercent;
     return percent > 100.0f ? 100.0f : percent;
 }

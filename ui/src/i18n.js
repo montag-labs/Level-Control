@@ -95,7 +95,8 @@ export const TRANSLATIONS = {
       pointDeleteFailed: 'Der Messpunkt konnte nicht gelöscht werden.',
       distance: 'Aktuelle Distanz',
       level: 'Stand',
-      tankSummary: '{cm} cm von {height} cm Behälterhöhe',
+      tankSummary: '{cm} cm von {height} cm nutzbarer Höhe',
+      offsetZone: 'Offset {cm} cm',
       reach: 'Reicht noch',
       reachDays: 'ca. {days} Tage',
       reachNow: 'Jetzt nachfüllen',
@@ -139,14 +140,14 @@ export const TRANSLATIONS = {
       sensorTitle: 'Konfiguration',
       hardware: 'Hardware-Ausführung:',
       laserVersion: 'Laser-Version:',
-      offset: 'Offset (cm):',
+      offset: 'Oberer Offset (cm):',
       height: 'Behälterhöhe (cm):',
       sampleRate: 'Abtastrate:',
       minRateHint: 'Kleinster zulässiger Wert: 5 Sekunden.',
       save: 'Speichern',
       deviceNamePlaceholder: 'Stand',
       pushTitle: 'Push Nachricht',
-      sketchNote: 'Offset verschiebt die Referenz der Sensorposition. Positive Werte vergrößern, negative Werte verkleinern den berechneten Füllstand.'
+      sketchNote: 'Oberer Offset: So viele cm unter der Oberkante gelten als voll. 100 % entsprechen Behälterhöhe minus Offset.'
     }
   },
   en: {
@@ -239,7 +240,8 @@ export const TRANSLATIONS = {
       pointDeleteFailed: 'The data point could not be deleted.',
       distance: 'Current Distance',
       level: 'Level',
-      tankSummary: '{cm} cm of {height} cm container height',
+      tankSummary: '{cm} cm of {height} cm usable height',
+      offsetZone: 'Offset {cm} cm',
       reach: 'Lasts about',
       reachDays: '{days} days',
       reachNow: 'Refill now',
@@ -283,14 +285,14 @@ export const TRANSLATIONS = {
       sensorTitle: 'Configuration',
       hardware: 'Hardware type:',
       laserVersion: 'Laser version:',
-      offset: 'Offset (cm):',
+      offset: 'Upper offset (cm):',
       height: 'Container height (cm):',
       sampleRate: 'Sampling interval:',
       minRateHint: 'Minimum allowed value: 5 seconds.',
       save: 'Save',
       deviceNamePlaceholder: 'Stand',
       pushTitle: 'Push Message',
-      sketchNote: 'Offset shifts the reference at sensor position. Positive values increase and negative values reduce the calculated level.'
+      sketchNote: 'Upper offset: this many cm below the top count as full. 100 % equals container height minus offset.'
     }
   }
 };

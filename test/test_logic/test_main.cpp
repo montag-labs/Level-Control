@@ -180,10 +180,12 @@ void test_water_level() {
     TEST_ASSERT_FLOAT_WITHIN(0.1f, 26.2f, WaterLevel::refillPercent(20.0f, 82.0f, 0.0f, 20.5f));
     TEST_ASSERT_EQUAL_FLOAT(40.0f, WaterLevel::refillPercent(40.0f, 82.0f, 0.0f, 20.5f));
     TEST_ASSERT_EQUAL_FLOAT(20.0f, WaterLevel::refillPercent(20.0f, 82.0f, 0.0f, 0.0f));
-    // Offset verschiebt nur die Anzeige: Wasser bleibt bei gleichem Abstand, Anzeige und Schwelle wandern mit
+    // Offset verkuerzt nur die nutzbare Hoehe: Wasserabstand bleibt, die Prozentwerte beziehen sich auf Hoehe minus Offset
     TEST_ASSERT_FLOAT_WITHIN(0.1f, 610.0f, WaterLevel::distanceMm(82.0f, 21.0f));
-    TEST_ASSERT_FLOAT_WITHIN(0.1f, 41.0f, WaterLevel::displayLevelCm(20.0f, 21.0f));
-    TEST_ASSERT_FLOAT_WITHIN(0.1f, 51.2f, WaterLevel::refillPercent(20.0f, 82.0f, 20.0f, 21.0f));
+    TEST_ASSERT_FLOAT_WITHIN(0.1f, 62.0f, WaterLevel::usableHeightCm(82.0f, 20.0f));
+    TEST_ASSERT_FLOAT_WITHIN(0.1f, 82.0f, WaterLevel::usableHeightCm(82.0f, 0.0f));
+    // Offset 20: nutzbar 62 cm, Wasser bei 21 cm = 33,9 %, Schwelle (21 + 1) / 62 = 35,5 %
+    TEST_ASSERT_FLOAT_WITHIN(0.1f, 35.5f, WaterLevel::refillPercent(20.0f, 82.0f, 20.0f, 21.0f));
 }
 
 void test_tof_roi_center_spad() {

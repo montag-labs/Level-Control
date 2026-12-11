@@ -50,7 +50,7 @@
     const unit = UNITS.find((entry) => entry.value === intervalUnit)?.seconds || 1;
     return Number.isFinite(value) && value > 0 ? Math.round(value * unit) : 0;
   });
-  const tofRangeSum = $derived((Number(height) || 0) + (Number(offset) || 0));
+  const tofRangeSum = $derived(Number(height) || 0);
   const tofRangeExceeded = $derived(sensorType === 'vl53l1x' && tofRangeSum > LIMITS.tofMaxRangeCm);
   const liveNumber = (value, digits) => (Number.isFinite(value) ? value.toLocaleString(lang === 'en' ? 'en-US' : 'de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits }) : '–');
   const liveDistance = $derived(liveNumber(data.rohdistanz, 2));
@@ -128,7 +128,7 @@
         distanceCm = data.rohdistanz * 100;
       }
     } catch (_) { /* Hinweis folgt */ }
-    // Tatsaechliche Hoehe ueber dem Boden; der Offset verschiebt nur die Anzeige.
+    // Tatsaechliche Hoehe ueber dem Boden; der Offset verkuerzt nur die nutzbare Hoehe der Prozentanzeige.
     const level = Math.round((Number(height) - distanceCm) * 10) / 10;
     if (!(level > 0 && level < Number(height))) {
       showNotice('error', t('config.sensor.waterNoValue'));

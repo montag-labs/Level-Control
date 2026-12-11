@@ -19,7 +19,7 @@ export const CONFIG_STRINGS = {
         liveValue: 'Live-Messwert:',
         liveInvalid: 'Kein gültiger Messwert',
         liveHint: 'Aktualisiert sich laufend, so siehst du nach dem Speichern sofort die Wirkung von Höhe und Offset.',
-        offset: 'Offset (cm):',
+        offset: 'Oberer Offset (cm):',
         height: 'Behälterhöhe (cm):',
         sampleRate: 'Abtastrate:',
         minRateHint: 'Kleinster zulässiger Wert: 5 Sekunden.',
@@ -39,7 +39,7 @@ export const CONFIG_STRINGS = {
         timingHint: 'Zum Testen bei schwachem Signal. Immer nur eine Einstellung ändern und mehrere Stunden vergleichen.',
         waterLevel: 'Wasserebene ab Boden (cm):',
         waterTake: 'Aktuellen Messwert übernehmen',
-        waterHint: 'Bis zu dieser Höhe über dem Boden steht Wasser (unabhängig vom Offset). Erreicht das Salz sie, meldet das Gerät „nachfüllen“. 0 = aus.',
+        waterHint: 'Bis zu dieser Höhe über dem Boden steht Wasser. Erreicht das Salz sie, meldet das Gerät „nachfüllen“. 0 = aus.',
         waterNoValue: 'Der Sensor liefert gerade keinen brauchbaren Wert.',
         waterRange: 'Die Wasserebene muss zwischen 0 und der Behälterhöhe liegen.',
         roiShift: 'Sichtfeld verschieben:',
@@ -50,7 +50,7 @@ export const CONFIG_STRINGS = {
         roiShiftD: 'Seite D (gegenüber C)',
         roiShiftHint: 'Blickt um wenige Grad an einem Hindernis vorbei. Welche Seite passt, zeigt nur Ausprobieren. Wirkt nicht bei vollem Sichtfeld.',
         roiHint: 'Ein engeres Sichtfeld vermeidet Reflexe von Behälterwand und Salzkegel, verringert aber Signal und Reichweite.',
-        tofRangeWarning: 'Behälterhöhe + Offset ({sum} cm) überschreiten die Reichweite des VL53L1X von ca. {max} cm. Bei leerem Behälter liefert der Sensor dann keinen gültigen Wert.',
+        tofRangeWarning: 'Die Behälterhöhe ({sum} cm) überschreitet die Reichweite des VL53L1X von ca. {max} cm. Bei leerem Behälter liefert der Sensor dann keinen gültigen Wert.',
         saved: 'Behälter-Konfiguration gespeichert.',
         saveFailed: 'Behälter-Konfiguration konnte nicht gespeichert werden.',
         typeUltrasonic: 'RCWL-1670 (Ultraschall)',
@@ -63,7 +63,7 @@ export const CONFIG_STRINGS = {
         unitMinutes: 'Minuten',
         unitHours: 'Stunden',
         unitDays: 'Tage',
-        sketchNote: 'Offset verschiebt die Referenz der Sensorposition. Positive Werte vergrößern, negative Werte verkleinern den berechneten Füllstand.'
+        sketchNote: 'Oberer Offset: So viele cm unter der Oberkante gelten als voll. 100 % entsprechen Behälterhöhe minus Offset.'
       },
       wifi: {
         title: 'WiFi',
@@ -234,7 +234,7 @@ export const CONFIG_STRINGS = {
         liveValue: 'Live measurement:',
         liveInvalid: 'No valid reading',
         liveHint: 'Updates live, so you can see the effect of height and offset after saving.',
-        offset: 'Offset (cm):',
+        offset: 'Upper offset (cm):',
         height: 'Container height (cm):',
         sampleRate: 'Sampling interval:',
         minRateHint: 'Minimum allowed value: 5 seconds.',
@@ -254,7 +254,7 @@ export const CONFIG_STRINGS = {
         timingHint: 'For testing with a weak signal. Change only one setting at a time and compare over several hours.',
         waterLevel: 'Water level above bottom (cm):',
         waterTake: 'Use current reading',
-        waterHint: 'Water stands up to this height above the bottom (independent of the offset). Once the salt reaches it, the device asks for a refill. 0 = off.',
+        waterHint: 'Water stands up to this height above the bottom. Once the salt reaches it, the device asks for a refill. 0 = off.',
         waterNoValue: 'The sensor returns no usable value right now.',
         waterRange: 'The water level must be between 0 and the tank height.',
         roiShift: 'Shift field of view:',
@@ -265,7 +265,7 @@ export const CONFIG_STRINGS = {
         roiShiftD: 'Side D (opposite C)',
         roiShiftHint: 'Looks a few degrees past an obstacle. Which side fits can only be found by trying. No effect with the full field of view.',
         roiHint: 'A narrower field of view avoids reflections from the container wall and salt cone, but reduces signal and range.',
-        tofRangeWarning: 'Container height + offset ({sum} cm) exceed the VL53L1X range of about {max} cm. With an empty container the sensor will not return a valid value.',
+        tofRangeWarning: 'The container height ({sum} cm) exceeds the VL53L1X range of about {max} cm. With an empty container the sensor will not return a valid value.',
         saved: 'Container configuration saved.',
         saveFailed: 'Container configuration could not be saved.',
         typeUltrasonic: 'RCWL-1670 (ultrasonic)',
@@ -278,7 +278,7 @@ export const CONFIG_STRINGS = {
         unitMinutes: 'Minutes',
         unitHours: 'Hours',
         unitDays: 'Days',
-        sketchNote: 'Offset shifts the reference at sensor position. Positive values increase and negative values reduce the calculated level.'
+        sketchNote: 'Upper offset: this many cm below the top count as full. 100 % equals container height minus offset.'
       },
       wifi: {
         title: 'WiFi',

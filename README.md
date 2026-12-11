@@ -54,7 +54,7 @@ Details zu Trägerplatine, Gehaeuse und Dichtung: [docs/hardware-laser-traegerpl
 | Wert | Berechnung |
 |---|---|
 | Rohdistanz (m) | Direkt aus `ping_us / 2 / 29.1 / 100` |
-| Level-Control (cm) | `(behaelterhoehe + offset) - gemessene_cm` |
+| Level-Control (cm) | `behaelterhoehe - gemessene_cm`; Prozent = cm / (behaelterhoehe - offset) |
 | Füllstand (%) | `level_control_cm / behaelterhoehe * 100` |
 | Ping-Zeit (µs) | Roher `pulseIn`-Wert |
 | Messung gültig | `true` wenn Ping-Zeit im Gültigkeitsbereich |
@@ -89,7 +89,7 @@ Alle Einstellungen werden persistent im NVS-Flash gespeichert (Namespace `config
 | `mqtt.discovery` | bool | Home Assistant Auto-Discovery aktivieren |
 | `push.*` | Objekt | SMTP-, Trigger- und Vorlagen-Konfiguration für E-Mail-Benachrichtigungen |
 | `behaelterhoehe` | float | Innenhöhe des Behälters in cm |
-| `offset` | float | Korrekturwert in cm (für Sensorposition) |
+| `offset` | float | Oberer Offset in cm: so weit unter der Oberkante gilt der Behälter als voll |
 | `sampleIntervalSeconds` | uint32 | Abtastrate des Sensors in Sekunden |
 
 Der Messverlauf wird getrennt davon in der dedizierten Partition `histnvs` gespeichert. Dadurch bleiben Konfiguration und Historie auch bei `upload`, `uploadfs` und OTA-Updates erhalten, ohne die kleine Default-NVS für Konfigurationsdaten zu überladen.

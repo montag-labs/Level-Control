@@ -229,18 +229,18 @@ void SensorManager::measure() {
     }
 }
 
-// offset_ = Abstand Sensor -> Behälteroberkante (cm)
-// Füllstand = (behaelterhoehe_ + offset_) - gemessene_Distanz_cm
+// Der Sensor sitzt an der Oberkante des Behälters: Füllstand (cm über Boden) = behaelterhoehe_ - gemessene_Distanz_cm.
+// offset_ = oberer Offset: so viele cm unter der Oberkante gelten als voll, 100 % entsprechen behaelterhoehe_ - offset_.
 void SensorManager::updateLevel(float measuredDistanceCm) {
-    distanceCm_ = std::min(std::max((behaelterhoehe_ + offset_) - measuredDistanceCm, 0.0f), behaelterhoehe_);
+    distanceCm_ = std::min(std::max(behaelterhoehe_ - measuredDistanceCm, 0.0f), behaelterhoehe_);
     // Ab der Wasserebene ist nur noch bekannt: Salz bis zum Wasser verbraucht.
     waterReached_ = WaterLevel::isReached(measuredDistanceCm * 10.0f,
                                           WaterLevel::distanceMm(behaelterhoehe_, waterLevelCm_));
     if (waterReached_) {
-        distanceCm_ = std::min(std::max(WaterLevel::displayLevelCm(offset_, waterLevelCm_), 0.0f), behaelterhoehe_);
+        distanceCm_ = std::min(std::max(waterLevelCm_, 0.0f), behaelterhoehe_);
     }
     distancePercent_ = behaelterhoehe_ > 0.0f
-        ? std::min((distanceCm_ / behaelterhoehe_) * 100.0f, 100.0f)
+        ? std::min((distanceCm_ / WaterLevel::usableHeightCm(behaelterhoehe_, offset_)) * 100.0f, 100.0f)
         : 0.0f;
 }
 
