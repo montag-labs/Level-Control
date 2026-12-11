@@ -3,6 +3,11 @@
 Für jede Version gibt es einen Abschnitt `## <version>`. `scripts/prepare-release.js` übernimmt ihn in die
 GitHub-Release-Notes und bricht ab, wenn der Abschnitt fehlt oder leer ist.
 
+## 1.6.4
+
+### Update
+- Neuer Knopf „Nach Updates suchen“ in der Update-Seite (Repo-Update): Das Gerät fragt GitHub sofort nach der neuesten Version, ohne auf den Zyklus zu warten (im Hintergrund alle 6 Stunden, in der Web-UI höchstens alle 5 Minuten). Eine manuelle Abfrage ist höchstens alle 20 Sekunden möglich.
+
 ## 1.6.3
 
 ### Offset und Füllstand
