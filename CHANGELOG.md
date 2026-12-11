@@ -3,6 +3,13 @@
 Für jede Version gibt es einen Abschnitt `## <version>`. `scripts/prepare-release.js` übernimmt ihn in die
 GitHub-Release-Notes und bricht ab, wenn der Abschnitt fehlt oder leer ist.
 
+## 1.6.5
+
+### Bausteine
+- Firmware: AsyncTCP (Netzwerk der Web-UI) von 3.5.0 auf 3.6.1 aktualisiert.
+- Web-UI: Svelte, Vite und das Vite-Plugin auf die neuesten Versionen der jeweiligen Hauptversion gehoben, keine bekannten Sicherheitslücken.
+- Entwicklung: Testwerkzeug puppeteer-core 26, GitHub-Actions (checkout, setup-node, setup-python v7, cache v6) und Node 24 in der automatischen Prüfung.
+
 ## 1.6.4
 
 ### Update
