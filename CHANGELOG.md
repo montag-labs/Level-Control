@@ -3,6 +3,18 @@
 Für jede Version gibt es einen Abschnitt `## <version>`. `scripts/prepare-release.js` übernimmt ihn in die
 GitHub-Release-Notes und bricht ab, wenn der Abschnitt fehlt oder leer ist.
 
+## 1.6.2
+
+### Verlauf
+- Das Gerät speichert den Füllstand jetzt alle 15 Minuten statt alle 6 Stunden. Ältere Punkte werden zu Mittelwerten zusammengefasst: bis 7 Tage alle 15 Minuten, bis 30 Tage stündlich, danach alle 6 Stunden, insgesamt 12 Monate (rund 2560 Punkte). Der bisherige Verlauf wird beim ersten Start automatisch übernommen.
+- Das Diagramm hat zusätzlich die Zeitfenster 1 Tag und 1 Woche für aktuelle Messdaten.
+- Einzelne Fehlmessungen lassen sich löschen: Punkt im Diagramm antippen, „Messpunkt löschen“ und bestätigen (Admin-Login nötig).
+- Eine Nachfüllung erkennt das Diagramm jetzt ab einem Sprung von 12 Prozentpunkten (bisher 40). Das gilt auch für die Prognose „Reicht noch“.
+- Der Verlauf wird in Stücken ausgeliefert und exportiert, Sicherungen mit vollem Verlauf (rund 70 KB) lassen sich wieder einspielen (Grenze 96 KB). Der freie Arbeitsspeicher liegt dafür dauerhaft etwa 10 KB tiefer.
+
+### Wasserebene und Offset
+- Die Wasserebene gilt unabhängig vom Offset (in cm ab Behälterboden). Die Anzeige am Wasser ist Wasserebene plus Offset, die Push-Schwelle (Wasserebene + Offset + 1 cm) / Behälterhöhe. Wer die Wasserebene unter 1.6.1 mit einem Offset ungleich 0 eingestellt hat, muss sie neu eintragen (Boden bis Wasser, ohne Offset).
+
 ## 1.6.1
 
 ### Fehlerbehebung
