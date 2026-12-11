@@ -3,6 +3,16 @@
 Für jede Version gibt es einen Abschnitt `## <version>`. `scripts/prepare-release.js` übernimmt ihn in die
 GitHub-Release-Notes und bricht ab, wenn der Abschnitt fehlt oder leer ist.
 
+## 1.6.3
+
+### Offset und Füllstand
+- Der Offset ist jetzt ein oberer Offset: So viele cm unter der Oberkante des Behälters gelten als voll. Der Füllstand in cm ist die Salzhöhe ab Boden (Behälterhöhe minus gemessener Abstand), die Prozentanzeige bezieht sich auf die nutzbare Höhe (Behälterhöhe minus Offset). Beispiel: 82 cm Behälter, Offset 20 cm, Wasserebene 21 cm ergibt 33,9 % am Wasser, voll sind 62 cm.
+- Die Nachfüll-Schwelle liegt mindestens 1 cm über der Wasserebene, bezogen auf die nutzbare Höhe: (Wasserebene + 1 cm) / (Behälterhöhe minus Offset). Im Beispiel 35,5 %.
+- Der Offset dient nicht mehr als Korrektur der Sensorposition. Wer bisher einen Offset ungleich 0 für die Sensorposition genutzt hat, sollte ihn auf 0 stellen.
+- Die Behälteranzeige im Dashboard zeigt oben eine schraffierte Offset-Zone, darunter den Messbereich 0 bis 100 %. Die Zusammenfassung nennt die nutzbare Höhe.
+- Die Wasserebene gilt wieder immer in cm ab Boden, unabhängig vom Offset. Der Hinweis aus 1.6.2, sie bei Offset ungleich 0 neu einzutragen, entfällt.
+- Die Warnung zur Sensorreichweite rechnet nur noch mit der Behälterhöhe.
+
 ## 1.6.2
 
 ### Verlauf
