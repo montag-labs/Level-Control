@@ -3,6 +3,12 @@
 Für jede Version gibt es einen Abschnitt `## <version>`. `scripts/prepare-release.js` übernimmt ihn in die
 GitHub-Release-Notes und bricht ab, wenn der Abschnitt fehlt oder leer ist.
 
+## 1.6.6
+
+### Home Assistant
+- Update-Entität: „in_progress“ wird immer gesendet. Zuvor blieb in Home Assistant „Wird installiert (0 %)“ hängen, weil der Wert nach dem Neustart oder einem abgebrochenen Update fehlte und HA den alten Stand behielt. Es gibt keine Prozentanzeige mehr.
+- Die Entität für die Distanz heißt jetzt „Distanz“ statt „Level-Control“.
+
 ## 1.6.5
 
 ### Bausteine

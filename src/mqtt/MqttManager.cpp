@@ -396,10 +396,10 @@ void MqttManager::publishUpdateState() {
     doc["latest_version"] = latestVersion;
     doc["title"] = "Level-Control OTA";
     doc["release_url"] = updates.latestReleaseUrl();
-    if (updates.isInProgress()) {
-        doc["in_progress"] = true;
-        doc["update_percentage"] = updates.progressPercent();
-    }
+    // Immer explizit senden: HA behaelt ein ausgelassenes in_progress bei, sonst bliebe
+    // "Wird installiert (0 %)" nach Neustart/Abbruch haengen.
+    // Kein Prozentwert: waehrend des Updates ruht MQTT, ein "0 %" waere nur irrefuehrend.
+    doc["in_progress"] = updates.isInProgress();
 
     std::string payload;
     serializeJson(doc, payload);
@@ -430,7 +430,7 @@ struct DiscoveryEntity {
 const DiscoveryEntity kDiscoveryEntities[] = {
     {"sensor", "fill_level", "_fill_level", "Füllstand", TOPIC_SENSOR_STATE, nullptr,
      "{{ value_json.fill_level | round(1) }}", "%", nullptr, "mdi:cup-water", nullptr, false, 0, 0, 0},
-    {"sensor", "distance_cm", "_distance_cm", "Level-Control", TOPIC_SENSOR_STATE, nullptr,
+    {"sensor", "distance_cm", "_distance_cm", "Distanz", TOPIC_SENSOR_STATE, nullptr,
      "{{ value_json.distance_cm | round(1) }}", "cm", nullptr, "mdi:ruler", nullptr, false, 0, 0, 0},
     {"sensor", "raw_distance", "_raw_distance", "Rohdistanz", TOPIC_SENSOR_STATE, nullptr,
      "{{ value_json.raw_distance_m | round(3) }}", "m", nullptr, "mdi:tape-measure", "diagnostic", false, 0, 0, 0},
