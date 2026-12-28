@@ -27,6 +27,9 @@ public:
     void publishSensorState(float fillLevel, float distanceCm, float rawDistanceM,
                             unsigned int pingUs, bool valid, const char* status = "ok");
 
+    // Publish Prognose "reicht noch" / "nachfuellen am"
+    void publishForecast();
+
     // Publish WiFi, Uptime & ESP32-Systemwerte
     void publishSystemState();
 

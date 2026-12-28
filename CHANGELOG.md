@@ -3,6 +3,12 @@
 Für jede Version gibt es einen Abschnitt `## <version>`. `scripts/prepare-release.js` übernimmt ihn in die
 GitHub-Release-Notes und bricht ab, wenn der Abschnitt fehlt oder leer ist.
 
+## 1.6.9
+
+### Home Assistant
+- Zwei neue Sensoren: „Reicht noch“ (Tage) und „Nachfüllen am“ (Zeitstempel), Topic `level-control/forecast/state`. Das Gerät rechnet dafür dieselbe Prognose wie das Dashboard; ohne ausreichenden Verlauf steht in HA „unbekannt“.
+- `GET /api/config` enthält die Prognose als `reachDays` und `refillAt` (Unix-Zeit).
+
 ## 1.6.8
 
 ### Prognose „Reicht noch“

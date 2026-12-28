@@ -244,6 +244,8 @@ Geräte-ID: `level_control_` + MAC-Adresse ohne Doppelpunkte (z. B. `level_contr
 | `level-control/update/state` | pub | ✓ | OTA-Status und Versionsinformationen |
 | `level-control/update/install` | **sub** | – | OTA-Installation auslösen |
 
+`level-control/forecast/state` (retained, alle 30 s) enthält die Prognose, z. B. `{"days":33,"refill_at":"2027-01-31T00:03:00+00:00"}`; ohne ausreichende Daten sind beide Werte `null`.
+
 ### Sensor-State-Payload (`level-control/sensor/state`)
 
 ```json
@@ -294,12 +296,14 @@ Geräte-ID: `level_control_` + MAC-Adresse ohne Doppelpunkte (z. B. `level_contr
 
 ## Home Assistant Auto-Discovery
 
-Wenn `mqtt.discovery = true`, werden beim Connect 14 Entitäten veröffentlicht:
+Wenn `mqtt.discovery = true`, werden beim Connect 16 Entitäten veröffentlicht:
 
 | HA-Entität | Domain | Object-ID | Einheit | Kategorie |
 |---|---|---|---|---|
 | Füllstand | `sensor` | `fill_level` | % | – |
 | Level-Control | `sensor` | `distance_cm` | cm | – |
+| Reicht noch | `sensor` | `reach_days` | d | – |
+| Nachfüllen am | `sensor` | `refill_at` | Zeitstempel | – |
 | Rohdistanz | `sensor` | `raw_distance` | m | diagnostic |
 | Ultraschall Pingzeit | `sensor` | `ping_us` | µs | diagnostic |
 | Behälterhöhe | `number` | `behaelterhoehe` | cm | config |

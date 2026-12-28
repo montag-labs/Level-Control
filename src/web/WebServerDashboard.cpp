@@ -282,6 +282,14 @@ void WebServerDashboard::setupRoutes() {
             doc["tofTimingBudgetMs"] = config.tofTimingBudgetMs;
             doc["waterLevelCm"] = config.waterLevelCm;
             doc["refillPercent"] = WaterLevel::refillPercent(config.push.triggerPercent, config.behaelterhoehe, config.offset, config.waterLevelCm);
+            // Prognose wie in MQTT (Termin als Unix-Zeit), damit sie ohne Home Assistant pruefbar ist
+            SensorManager& sensor = SensorManager::getInstance();
+            uint32_t refillAt = 0;
+            if (sensor.hasValidReading() && HistoryManager::getInstance().refillForecast(
+                    sensor.getDistancePercent(), doc["refillPercent"].as<float>(), refillAt)) {
+                doc["reachDays"] = Forecast::daysUntil(refillAt, static_cast<uint32_t>(time(nullptr)));
+                doc["refillAt"] = refillAt;
+            }
             std::string json;
             serializeJson(doc, json);
             request->send(200, "application/json", json.c_str());

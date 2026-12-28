@@ -2,6 +2,7 @@
 #include "DebugLogger.h"
 #include <Preferences.h>
 #include <LittleFS.h>
+#include <cmath>
 #include <ctime>
 #include <cstring>
 #include <cstddef>
@@ -264,6 +265,25 @@ bool HistoryManager::entryAt(size_t index, HistoryEntry& out) const {
     return true;
 }
 
+bool HistoryManager::refillForecast(float percent, float threshold, uint32_t& dateEpoch) {
+    if (!isTimeValid() || !std::isfinite(percent)) return false;
+
+    std::lock_guard<std::mutex> lock(mutex_);
+    const uint32_t lastTs = data_.count > 0 ? data_.records[data_.count - 1].ts : 0;
+    if (!forecastCached_ || lastTs != forecastLastTs_ || data_.count != forecastCount_
+        || threshold != forecastThreshold_) {
+        forecast_ = Forecast::compute(data_.records, data_.count, percent, threshold,
+                                      static_cast<uint32_t>(time(nullptr)));
+        forecastCached_ = true;
+        forecastLastTs_ = lastTs;
+        forecastCount_ = data_.count;
+        forecastThreshold_ = threshold;
+    }
+    if (!forecast_.valid) return false;
+    dateEpoch = static_cast<uint32_t>(forecast_.dateSec);
+    return true;
+}
+
 void HistoryManager::clear() {
     std::lock_guard<std::mutex> lock(mutex_);
     data_.count = 0;
@@ -293,6 +313,7 @@ bool HistoryManager::removeByTimestamp(uint32_t timestamp) {
 
 void HistoryManager::restore(HistoryCompaction::Point* entries, size_t count) {
     std::lock_guard<std::mutex> lock(mutex_);
+    forecastCached_ = false;
     data_.count = 0;
     // Backups koennen unsortiert sein; das Zusammenfassen braucht aufsteigende Zeitstempel.
     std::sort(entries, entries + count, [](const Record& a, const Record& b) { return a.ts < b.ts; });

@@ -1,6 +1,7 @@
 // Prognose "reicht noch": Enthaerter verbrauchen das Salz in Stufen (je Regeneration), nicht gleichmaessig.
 // Sind seit der letzten Nachfuellung mindestens zwei Stufen erkennbar, zaehlt der Verbrauch je Regeneration und
 // ihr Abstand. Sonst (z. B. kurz nach dem Nachfuellen) wird linear aus dem Verlauf hochgerechnet.
+// Die Firmware rechnet dasselbe fuer Home Assistant (lib/LevelCore/src/Forecast.h): beide gemeinsam aendern.
 // Punkte: { ts: Unix-ms, value: Prozent }, aufsteigend nach Zeit.
 
 const DAY_MS = 86400000;

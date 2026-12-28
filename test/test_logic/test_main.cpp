@@ -11,6 +11,7 @@
 
 #include "Config.h"
 #include "ConfigRules.h"
+#include "Forecast.h"
 #include "HistoryBackup.h"
 #include "HistoryCompaction.h"
 #include "TofFallback.h"
@@ -551,6 +552,50 @@ void test_trailer_never_releases_the_last_81_bytes_early() {
     TEST_ASSERT_EQUAL_UINT32(1, trailer.push(chunk.data(), 1));             // 82 Byte -> 1 Byte ist sicher Image
 }
 
+// ---------------------------------------------------------------- Prognose (wie scripts/test-forecast.mjs)
+static const uint32_t kT0 = 1767225600UL;  // 01.01.2026
+
+// Verlauf im 15-Minuten-Raster; level bekommt die Zeit in Tagen
+static std::vector<HistoryCompaction::Point> forecastSeries(int days, float (*level)(float)) {
+    std::vector<HistoryCompaction::Point> points;
+    for (int i = 0; i <= days * 96; i++) {
+        points.push_back({kT0 + static_cast<uint32_t>(i) * 900U, level(i / 96.0f)});
+    }
+    return points;
+}
+// alle 10 Tage (ab Tag 2) eine Regeneration mit 10 Punkten
+static float stairs(float d) { return 95.0f - 10.0f * std::max(0.0f, std::floor((d - 2.0f) / 10.0f) + 1.0f); }
+static float spike(float d) { return d > 5.0f && d < 5.03f ? 78.0f : 70.0f; }
+static float steady(float d) { return 90.0f - d; }
+
+void test_forecast_cycles() {
+    const std::vector<HistoryCompaction::Point> p = forecastSeries(17, stairs);
+    Forecast::Step steps[Forecast::kMaxSteps];
+    TEST_ASSERT_EQUAL_UINT32(2, Forecast::findSteps(p.data(), p.size(), steps));
+    // 75 % -> 35,5 %: vier weitere Regenerationen, die letzte an Tag 52
+    const Forecast::Result r = Forecast::compute(p.data(), p.size(), 75.0f, 35.5f, p.back().ts);
+    TEST_ASSERT_TRUE(r.valid);
+    TEST_ASSERT_EQUAL_INT(35, Forecast::daysUntil(r.dateSec, p.back().ts));
+    // ueberfaellig: ab jetzt
+    const uint32_t late = kT0 + 30U * 86400U;
+    TEST_ASSERT_EQUAL_INT(30, Forecast::daysUntil(Forecast::compute(p.data(), p.size(), 75.0f, 35.5f, late).dateSec, late));
+}
+
+void test_forecast_spike() {
+    const std::vector<HistoryCompaction::Point> p = forecastSeries(10, spike);
+    Forecast::Step steps[Forecast::kMaxSteps];
+    TEST_ASSERT_EQUAL_UINT32(0, Forecast::findSteps(p.data(), p.size(), steps));
+}
+
+void test_forecast_linear_and_limits() {
+    const std::vector<HistoryCompaction::Point> p = forecastSeries(30, steady);
+    const Forecast::Result r = Forecast::compute(p.data(), p.size(), 60.0f, 30.0f, p.back().ts);
+    TEST_ASSERT_TRUE(r.valid);
+    TEST_ASSERT_EQUAL_INT(30, Forecast::daysUntil(r.dateSec, p.back().ts));
+    TEST_ASSERT_FALSE(Forecast::compute(p.data(), 1, 50.0f, 30.0f, kT0).valid);
+    TEST_ASSERT_EQUAL_INT(0, Forecast::daysUntil(Forecast::compute(p.data(), p.size(), 20.0f, 30.0f, p.back().ts).dateSec, p.back().ts));
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_strutil_trim_lower_replace);
@@ -574,6 +619,9 @@ int main() {
     RUN_TEST(test_sanitize_push_values);
     RUN_TEST(test_sanitize_wifi_names);
     RUN_TEST(test_rules_helpers);
+    RUN_TEST(test_forecast_cycles);
+    RUN_TEST(test_forecast_spike);
+    RUN_TEST(test_forecast_linear_and_limits);
     RUN_TEST(test_reminder_daily);
     RUN_TEST(test_reminder_weekly);
     RUN_TEST(test_reminder_monthly_first_weekday);

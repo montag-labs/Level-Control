@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "Forecast.h"
 #include "HistoryCompaction.h"
 
 struct HistoryEntry {
@@ -51,6 +52,13 @@ public:
 
     /** Eintrag Nummer index (chronologisch); false, wenn es ihn nicht gibt. */
     bool entryAt(size_t index, HistoryEntry& out) const;
+
+    /**
+     * Termin, zu dem der Fuellstand die Schwelle erreicht (Unix-Zeit), direkt auf den gespeicherten Daten
+     * berechnet. Neu gerechnet wird nur, wenn sich Verlauf oder Schwelle geaendert haben.
+     * false: Uhr ungueltig, kein Messwert (percent = NAN) oder Daten reichen nicht.
+     */
+    bool refillForecast(float percent, float threshold, uint32_t& dateEpoch);
 
     /** Loescht alle Daten (RAM + NVS). */
     void clear();
@@ -127,6 +135,12 @@ private:
     static constexpr const char* kNvsLegacyKey = "ring";
 
     bool initialized_ = false;
+    // Zwischenspeicher der Prognose
+    bool forecastCached_ = false;
+    uint32_t forecastLastTs_ = 0;
+    uint16_t forecastCount_ = 0;
+    float forecastThreshold_ = 0.0f;
+    Forecast::Result forecast_ = {false, 0.0};
     mutable std::mutex mutex_;
     Persisted data_ = {};
 

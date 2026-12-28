@@ -3,11 +3,14 @@
 #include "ConfigStore.h"
 #include "SensorManager.h"
 #include "UpdateService.h"
+#include "HistoryManager.h"
+#include "WaterLevel.h"
 #include <WiFi.h>
 #include <ArduinoJson.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <ctime>
 #include <esp_mac.h>
 #include "StringUtils.h"
 
@@ -18,6 +21,7 @@ static constexpr const char* TOPIC_CFG_HOEHE_STATE = "level-control/config/behae
 static constexpr const char* TOPIC_CFG_HOEHE_SET   = "level-control/config/behaelterhoehe/set";
 static constexpr const char* TOPIC_CFG_OFFSET_STATE = "level-control/config/offset/state";
 static constexpr const char* TOPIC_CFG_OFFSET_SET  = "level-control/config/offset/set";
+static constexpr const char* TOPIC_FORECAST_STATE  = "level-control/forecast/state";
 static constexpr const char* TOPIC_SYSTEM_STATE    = "level-control/system/state";
 static constexpr const char* TOPIC_UPDATE_STATE      = "level-control/update/state";
 static constexpr const char* TOPIC_UPDATE_INSTALL    = "level-control/update/install";
@@ -206,6 +210,7 @@ void MqttManager::connect() {
                 publishDiscovery();
             }
             publishConfig();
+            publishForecast();
             publishSystemState();
             publishUpdateState();
         } else {
@@ -250,6 +255,7 @@ void MqttManager::publishPeriodicState() {
                                (sensor.getLastPingUs() == 0 ? "timeout" : "out_of_range");
     publishSensorState(sensor.getDistancePercent(), sensor.getDistanceCm(), sensor.getRawDistance(),
                        sensor.getLastPingUs(), sensor.hasValidReading(), sensorStatus);
+    publishForecast();
     publishSystemState();
     publishUpdateState();
 }
@@ -350,6 +356,33 @@ void MqttManager::publishConfig() {
     publish(TOPIC_CFG_SAMPLE_STATE, buf);
 }
 
+// ------------------------------------------------------------------ Publish forecast
+void MqttManager::publishForecast() {
+    if (!isConnected()) return;
+    SensorManager& sensor = SensorManager::getInstance();
+    Config config;
+    // Ohne Messwert bleibt die letzte (retained) Meldung stehen.
+    if (!sensor.hasValidReading() || !ConfigStore::getInstance().load(config)) return;
+
+    const float threshold = WaterLevel::refillPercent(config.push.triggerPercent, config.behaelterhoehe,
+                                                      config.offset, config.waterLevelCm);
+    uint32_t date = 0;
+    char buf[96];
+    if (HistoryManager::getInstance().refillForecast(sensor.getDistancePercent(), threshold, date)) {
+        const time_t when = static_cast<time_t>(date);
+        struct tm utc;
+        gmtime_r(&when, &utc);
+        char iso[32];
+        strftime(iso, sizeof(iso), "%Y-%m-%dT%H:%M:%S+00:00", &utc);
+        snprintf(buf, sizeof(buf), "{\"days\":%ld,\"refill_at\":\"%s\"}",
+                 Forecast::daysUntil(date, static_cast<uint32_t>(time(nullptr))), iso);
+    } else {
+        // null wird in Home Assistant zu "unbekannt"
+        snprintf(buf, sizeof(buf), "{\"days\":null,\"refill_at\":null}");
+    }
+    publish(TOPIC_FORECAST_STATE, buf);
+}
+
 // ------------------------------------------------------------------ Publish system state
 void MqttManager::publishSystemState() {
     if (!isConnected()) return;
@@ -432,6 +465,10 @@ const DiscoveryEntity kDiscoveryEntities[] = {
      "{{ value_json.fill_level | round(1) }}", "%", nullptr, "mdi:cup-water", nullptr, false, 0, 0, 0},
     {"sensor", "distance_cm", "_distance_cm", "Distanz", TOPIC_SENSOR_STATE, nullptr,
      "{{ value_json.distance_cm | round(1) }}", "cm", nullptr, "mdi:ruler", nullptr, false, 0, 0, 0},
+    {"sensor", "reach_days", "_reach_days", "Reicht noch", TOPIC_FORECAST_STATE, nullptr,
+     "{{ value_json.days }}", "d", "duration", "mdi:calendar-clock", nullptr, false, 0, 0, 0},
+    {"sensor", "refill_at", "_refill_at", "Nachfüllen am", TOPIC_FORECAST_STATE, nullptr,
+     "{{ value_json.refill_at }}", nullptr, "timestamp", "mdi:calendar-alert", nullptr, false, 0, 0, 0},
     {"sensor", "raw_distance", "_raw_distance", "Rohdistanz", TOPIC_SENSOR_STATE, nullptr,
      "{{ value_json.raw_distance_m | round(3) }}", "m", nullptr, "mdi:tape-measure", "diagnostic", false, 0, 0, 0},
     {"sensor", "ping_us", "_ping_us", "Ultraschall Pingzeit", TOPIC_SENSOR_STATE, nullptr,
