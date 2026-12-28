@@ -3,6 +3,11 @@
 Für jede Version gibt es einen Abschnitt `## <version>`. `scripts/prepare-release.js` übernimmt ihn in die
 GitHub-Release-Notes und bricht ab, wenn der Abschnitt fehlt oder leer ist.
 
+## 1.6.7
+
+### Speicher
+- Speicherleck behoben: Jede Abfrage nach einem neuen Release (im Hintergrund alle 6 Stunden, nach einem Fehlschlag alle 15 Minuten) ließ ein paar hundert Byte belegt. Bei langer Laufzeit sank der freie Speicher stetig.
+
 ## 1.6.6
 
 ### Home Assistant

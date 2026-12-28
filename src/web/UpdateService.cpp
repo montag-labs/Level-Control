@@ -510,12 +510,15 @@ void UpdateService::startBackgroundManifestFetch() {
 
     const BaseType_t created = xTaskCreate([](void *param) {
         auto *service = static_cast<UpdateService*>(param);
-        ReleaseManifest manifest;
-        std::string error;
-        if (service->fetchLatestManifest(manifest, error)) {
-            service->manifestCache_.storeSuccess(manifest);
-        } else {
-            service->manifestCache_.storeFailure(error);
+        // Eigener Block: vTaskDelete kehrt nicht zurueck, Destruktoren liefen sonst nie (Speicherleck).
+        {
+            ReleaseManifest manifest;
+            std::string error;
+            if (service->fetchLatestManifest(manifest, error)) {
+                service->manifestCache_.storeSuccess(manifest);
+            } else {
+                service->manifestCache_.storeFailure(error);
+            }
         }
         service->manifestFetchInProgress_ = false;
         vTaskDelete(nullptr);
