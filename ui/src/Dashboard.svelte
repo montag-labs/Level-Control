@@ -3,6 +3,7 @@
   import { createTranslator } from './i18n.js';
   import { showNotice } from './dialogStore.js';
   import { adminFetch } from './adminAuth.js';
+  import { computeForecast, REFILL_JUMP } from './forecast.js';
 
   export let data;
   export let wsConnected = true;
@@ -20,8 +21,6 @@
   ];
 
   const DAY_MS = 86400000;
-  // Nachfüllung = Sprung nach oben um mehr als so viele Prozentpunkte zwischen zwei Punkten (ein 25-kg-Sack hebt rund 18)
-  const REFILL_JUMP = 12;
   const CHART_HEIGHT = 250;
   const Y_GRID = [0, 25, 50, 75, 100];
 
@@ -90,23 +89,6 @@
     const hours = Math.floor((totalSeconds % 86400) / 3600);
     const minutes = Math.floor((totalSeconds % 3600) / 60);
     return days > 0 ? `${days} d ${hours} h` : `${hours} h ${minutes} m`;
-  }
-
-  // Verbrauch aus den letzten 21 Tagen seit der letzten Nachfüllung (Sprung > REFILL_JUMP) -> Tage bis zur Schwelle.
-  function computeReach(points, percent, threshold) {
-    if (points.length < 2 || !Number.isFinite(percent)) return null;
-    const end = points[points.length - 1];
-    let first = end;
-    for (let i = points.length - 2; i >= 0; i--) {
-      if (points[i].ts < end.ts - 21 * DAY_MS) break;
-      if (points[i + 1].value - points[i].value > REFILL_JUMP) break;
-      first = points[i];
-    }
-    const spanDays = (end.ts - first.ts) / DAY_MS;
-    if (spanDays < 2) return null;
-    const ratePerDay = (first.value - end.value) / spanDays;
-    if (ratePerDay < 0.05) return null;
-    return Math.max(0, Math.round((percent - threshold) / ratePerDay));
   }
 
   function buildTicks(periodId, start, end, isCompact, loc) {
@@ -227,7 +209,8 @@
 
   $: [pctInt, pctDec] = currentPercent.toFixed(1).split('.');
   $: decimalSeparator = lang === 'en' ? '.' : ',';
-  $: reachDays = computeReach(history, currentPercent, refillThreshold);
+  $: forecast = computeForecast(history, currentPercent, refillThreshold);
+  $: reachDays = forecast === null ? null : forecast.days;
   $: reachLabel = reachDays === null ? t('dashboard.reachNoData')
     : reachDays === 0 ? t('dashboard.reachNow')
     : reachDays > 365 ? t('dashboard.reachOverYear')
@@ -235,7 +218,7 @@
   $: refillDateLabel = reachDays === null ? t('dashboard.reachNoData')
     : reachDays === 0 ? t('dashboard.reachToday')
     : reachDays > 365 ? '–'
-    : dayMonthFmt.format(nowMs + reachDays * DAY_MS);
+    : dayMonthFmt.format(forecast.dateMs);
 
   $: wifiQuality = data.wifiSignal >= -65 ? 'good' : data.wifiSignal >= -80 ? 'medium' : 'bad';
   $: wifiBars = !data.wifiSignal ? 0 : data.wifiSignal >= -55 ? 4 : data.wifiSignal >= -65 ? 3 : data.wifiSignal >= -75 ? 2 : 1;

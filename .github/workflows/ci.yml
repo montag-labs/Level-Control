@@ -44,6 +44,9 @@ jobs:
           node scripts/ui-smoke.mjs --strict
           node scripts/ui-smoke.mjs --lang=en
 
+      - name: Prognose-Tests
+        run: node scripts/test-forecast.mjs
+
       - name: Contract-Tests
         run: node scripts/test-phase6-contracts.mjs
 

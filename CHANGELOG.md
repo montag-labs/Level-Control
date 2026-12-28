@@ -3,6 +3,12 @@
 Für jede Version gibt es einen Abschnitt `## <version>`. `scripts/prepare-release.js` übernimmt ihn in die
 GitHub-Release-Notes und bricht ab, wenn der Abschnitt fehlt oder leer ist.
 
+## 1.6.8
+
+### Prognose „Reicht noch“
+- Die Prognose rechnet jetzt mit dem Verbrauch je Regeneration: Sie erkennt die Stufen im Verlauf und bestimmt daraus, bei welcher Regeneration die Nachfüll-Schwelle erreicht wird. Zuvor rechnete sie gleichmäßig pro Tag und lag je nach Zahl der Regenerationen im Zeitraum daneben.
+- Mit weniger als zwei erkannten Stufen (etwa kurz nach dem Nachfüllen oder bei gleichmäßigem Verbrauch) wird wie bisher linear gerechnet.
+
 ## 1.6.7
 
 ### Speicher
